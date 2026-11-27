@@ -1,0 +1,49 @@
+PARACAIDISMO · PLANIFICADOR, GPS Y BITÁCORA
+Aplicación web instalable (computadora, iPad y celular)
+=========================================================
+
+CONTENIDO DE LA CARPETA
+  index.html              la aplicación
+  manifest.webmanifest    nombre, ícono y modo de pantalla completa
+  sw.js                   funcionamiento sin conexión y actualizaciones
+  icons/                  íconos de la app
+  vendor/leaflet/         librería del mapa (incluida para funcionar sin internet)
+No hay que modificar nada: se publica la carpeta completa tal cual.
+
+1) PUBLICARLA (una sola vez)
+  Opción A — Netlify (la más simple)
+    1. Crear una cuenta gratuita en netlify.com (sin cuenta, el sitio se borra al poco tiempo).
+    2. Entrar a app.netlify.com/drop (o, en el panel, la opción de desplegar un sitio manualmente).
+    3. Arrastrar esta carpeta completa.
+    4. Netlify entrega una dirección del tipo https://nombre.netlify.app
+       En la configuración del sitio se puede cambiar el nombre (por ejemplo, paracaidismo-franco).
+  Opción B — GitHub Pages
+    1. Crear un repositorio y subir el contenido de la carpeta.
+    2. En Settings → Pages, publicar desde la rama principal.
+
+2) INSTALARLA
+  iPhone / iPad: abrir la dirección en Safari → botón Compartir → "Agregar a pantalla de inicio".
+  Android: abrir en Chrome → menú ⋮ → "Instalar app" (o "Agregar a pantalla principal").
+  Computadora: abrir en Chrome o Edge → ícono de instalar en la barra de direcciones
+               (en Safari de Mac: Archivo → "Agregar al Dock").
+
+3) PASAR TUS DATOS
+  Cada dispositivo guarda sus propios datos (bitácora, velámenes, obstáculos).
+  - En el equipo donde ya cargaste datos: Bitácora → "Exportar copia (.json)"
+    y Velamen → Biblioteca… → "Exportar biblioteca".
+  - En el nuevo: Bitácora → "Importar copia" y Biblioteca… → "Importar biblioteca".
+  Conviene exportar una copia de seguridad de vez en cuando.
+
+4) SIN CONEXIÓN
+  El planificador, la bitácora y el análisis GPS funcionan sin señal.
+  Las imágenes satelitales que ya viste quedan guardadas; las zonas nuevas,
+  el pronóstico y la búsqueda de lugares necesitan internet.
+  Tip: antes de ir a la zona de saltos, abrí la app con señal y recorré el mapa del lugar.
+
+5) ACTUALIZACIONES
+  Cuando haya una versión nueva, se reemplaza la carpeta en Netlify (arrastrándola de nuevo
+  sobre el mismo sitio, en la sección de despliegues). Al abrir la app aparece el aviso
+  "Hay una versión nueva de la app — Actualizar". Los datos guardados no se pierden.
+
+Nota: es una herramienta de estudio y planificación. No reemplaza la observación del viento
+en la zona de saltos ni las indicaciones del instructor.

@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1d1f">
+<meta name="description" content="Planificador de circuito de aterrizaje, análisis GPS y bitácora de saltos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Paracaidismo">
+<title>Paracaidismo</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<style>
+  :root { --bg:#f6f5f2; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e2e0db;
+          --ini:#2f6fdf; --bas:#e0912f; --fin:#d6453d; --hold:#7a4fd1; --ok:#2e8b57; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  #app { display:grid; grid-template-columns: 520px 1fr; height:100vh; }
+  #side { overflow-y:auto; border-right:1px solid var(--line); background:var(--panel); }
+  #map { height:100vh; }
+  header { padding:12px 16px 0; border-bottom:1px solid var(--line); position:sticky; top:0; background:#fff; z-index:5; }
+  header h1 { font-size:16px; margin:0 0 2px; }
+  header p { margin:0 0 8px; color:var(--muted); font-size:12px; }
+  nav.tabs { display:flex; gap:2px; }
+  nav.tabs button { border:0; border-bottom:2px solid transparent; border-radius:0; background:none; padding:8px 10px; color:var(--muted); font-weight:600; }
+  nav.tabs button.on { color:var(--ink); border-bottom-color:var(--ink); }
+  .pane { display:none; } .pane.on { display:block; }
+  details { border-bottom:1px solid var(--line); }
+  summary { padding:10px 16px; font-weight:600; cursor:pointer; list-style:none; }
+  summary::before { content:"▸ "; color:var(--muted); }
+  details[open] summary::before { content:"▾ "; }
+  .sec { padding:0 16px 12px; }
+  .pad { padding:12px 16px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px; }
+  .row3 { grid-template-columns: 1fr 1fr 1fr; }
+  .row4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  label { display:block; font-size:11px; color:var(--muted); margin-bottom:2px; }
+  input, select, button, textarea { font:inherit; }
+  input[type=number], input[type=text], input[type=date], select, textarea { width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  textarea { min-height:52px; resize:vertical; }
+  button { padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fafafa; cursor:pointer; }
+  button:hover { background:#f0efec; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.danger { color:#a1271d; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .note { font-size:11px; color:var(--muted); margin:4px 0 8px; }
+  .warn { background:#fff4e5; border:1px solid #f2c88b; color:#7a4a00; padding:6px 8px; border-radius:6px; margin:6px 0; font-size:12px; }
+  .err  { background:#fdecea; border:1px solid #f0a39d; color:#8a1f17; padding:6px 8px; border-radius:6px; margin:6px 0; font-size:12px; }
+  .okbox{ background:#eaf6ef; border:1px solid #9fd3b4; color:#1d5e39; padding:6px 8px; border-radius:6px; margin:6px 0; font-size:12px; }
+  .kpi { display:grid; grid-template-columns: repeat(3,1fr); gap:6px; margin:6px 0 10px; }
+  .kpi div { background:var(--bg); border-radius:6px; padding:6px 8px; }
+  .kpi b { display:block; font-size:15px; }
+  .kpi span { font-size:11px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; }
+  th, td { text-align:right; padding:4px 3px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; font-size:11px; }
+  tr.click { cursor:pointer; } tr.click:hover td { background:#f6f5f2; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  .windrow { display:grid; grid-template-columns: 70px 1fr 1fr; gap:6px; align-items:end; margin-bottom:6px; }
+  .windrow .lab { font-size:12px; padding-bottom:6px; }
+  .lbl { background:#fff; border:1px solid #333; border-radius:4px; padding:1px 5px; font:600 11px/1.3 sans-serif; white-space:nowrap; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+  .lbl.gps { background:#1d1d1f; color:#fff; border-color:#fff; }
+  #compass { display:block; margin:4px auto; }
+  .hint { position:absolute; z-index:500; bottom:14px; left:50%; transform:translateX(-50%); background:rgba(29,29,31,.85); color:#fff; padding:6px 10px; border-radius:6px; font-size:12px; pointer-events:none; }
+  .stage { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0; }
+  .stage h4 { margin:0 0 6px; font-size:13px; }
+  .links a { display:block; padding:7px 10px; border:1px solid var(--line); border-radius:6px; margin:5px 0; color:var(--ink); text-decoration:none; }
+  .links a:hover { background:#f6f5f2; }
+  .links a span { color:var(--muted); font-size:11px; display:block; }
+  .tablewrap { overflow-x:auto; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:2000; display:flex; align-items:flex-start; justify-content:center; overflow-y:auto; padding:30px 12px; }
+  .modal-box { background:#fff; border-radius:10px; padding:16px 18px; width:100%; max-width:640px; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  .tag { display:inline-block; font-size:10px; padding:1px 6px; border-radius:10px; background:#eee; color:#555; margin-left:4px; }
+  .tag.user { background:#e5efff; color:#1f4fb3; }
+  #libTable button { padding:3px 7px; font-size:12px; }
+  #libTable td:nth-child(5) { max-width:130px; font-size:11px; color:#666; }
+  #libTable td:last-child { white-space:nowrap; }
+
+  .mx { color:#8a8a8f; font-weight:400; }
+  .dual { display:flex; gap:4px; }
+  .dual .u { position:relative; flex:1; min-width:0; }
+  .dual .u input { padding-right:22px; -moz-appearance:textfield; }
+  .dual .u input::-webkit-inner-spin-button, .dual .u input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  .dual .u span { position:absolute; right:7px; top:50%; transform:translateY(-50%); font-size:10px; color:#8a8a8f; pointer-events:none; }
+  .dual .u.m input { background:#fafaf8; }
+  #legTable td, #legTable th, #finComp td, #cmpTable td, #holdTable td { white-space:normal; }
+  /* ---------- Hoja deslizable y barra inferior (celular y iPad vertical) ---------- */
+  #mapwrap { position:relative; }
+  #sheetHandle { display:none; }
+  @media (min-width: 900px) and (max-width: 1099px) { #app { grid-template-columns: 420px 1fr; } }
+  @media (max-width: 899px) {
+    :root { --tabbar-h: 60px; --sheet-h: 45dvh; }
+    html, body { height:100%; overflow:hidden; overscroll-behavior:none; }
+    #app { display:block; height:100dvh; }
+    #mapwrap { position:fixed; left:0; right:0; top:0; bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+    #map { height:100%; }
+    #side { position:fixed; left:0; right:0; bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom)); height:var(--sheet-h); z-index:1000;
+            border-right:0; border-radius:16px 16px 0 0; box-shadow:0 -6px 24px rgba(0,0,0,.22); transition:height .22s ease; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    #side.dragging { transition:none; }
+    header { padding:0; border-bottom:1px solid var(--line); }
+    header h1, header > p { display:none; }
+    #sheetHandle { display:flex; align-items:center; gap:10px; padding:6px 14px 8px; cursor:grab; touch-action:none; user-select:none; }
+    #sheetHandle .grip { width:42px; height:5px; border-radius:3px; background:#c9c7c2; margin:0 auto; position:absolute; left:50%; transform:translateX(-50%); top:6px; }
+    #sheetHandle .ttl { font-weight:700; font-size:15px; padding-top:10px; flex:1; }
+    #sheetHandle button { margin-top:8px; padding:4px 12px; font-size:15px; }
+    nav.tabs { position:fixed; left:0; right:0; bottom:0; height:calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
+               background:#fff; border-top:1px solid var(--line); z-index:1100; gap:0; }
+    nav.tabs button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11px; border-bottom:0; border-top:3px solid transparent; }
+    nav.tabs button.on { border-top-color:var(--ink); border-bottom:0; }
+    nav.tabs button .ic { font-size:20px; line-height:1; }
+    .hint { position:fixed; bottom:calc(var(--sheet-h) + var(--tabbar-h) + env(safe-area-inset-bottom) + 10px); max-width:92vw; text-align:center; z-index:1200; }
+    .modal { padding:0; }
+    .modal-box { max-width:100% !important; min-height:100%; border-radius:0; padding-top:calc(16px + env(safe-area-inset-top)); }
+    .leaflet-top { top:env(safe-area-inset-top); }
+  }
+  @media (min-width: 900px) { nav.tabs button .ic { display:none; } }
+  /* ---------- Controles táctiles ---------- */
+  @media (pointer: coarse) {
+    input[type=number], input[type=text], input[type=date], select, textarea { font-size:16px; min-height:40px; }
+    button { min-height:40px; font-size:15px; }
+    .dual .u span { font-size:11px; }
+    summary { padding:14px 16px; font-size:15px; }
+    .leaflet-popup-content input { font-size:16px; min-height:40px; }
+  }
+  #updBanner { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:3000; background:#1d1d1f; color:#fff; padding:8px 12px; border-radius:8px; display:none; gap:10px; align-items:center; box-shadow:0 4px 16px rgba(0,0,0,.3); font-size:13px; }
+  #updBanner button { background:#fff; color:#1d1d1f; border:0; }
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="side">
+  <header>
+    <div id="sheetHandle"><div class="grip"></div><span class="ttl" id="sheetTitle">Planificador</span><button id="sheetBtn" title="Subir o bajar el panel">▴</button></div>
+    <h1>Paracaidismo · Planificador, GPS y Bitácora</h1>
+    <p>Alturas en <b>pies sobre el terreno (ft AGL)</b>, con su equivalente en metros entre paréntesis.</p>
+    <nav class="tabs">
+      <button data-tab="plan" data-label="Planificador" class="on"><span class="ic">◎</span>Planificador</button>
+      <button data-tab="gps" data-label="GPS / Análisis"><span class="ic">⌖</span>GPS</button>
+      <button data-tab="log" data-label="Bitácora"><span class="ic">▤</span>Bitácora</button>
+      <button data-tab="met" data-label="Meteo"><span class="ic">☁</span>Meteo</button>
+    </nav>
+  </header>
+  <div id="storeWarn"></div>
+
+<!-- ============================ PLANIFICADOR ============================ -->
+<div class="pane on" id="pane-plan">
+  <details open>
+    <summary>Resultados</summary>
+    <div class="sec">
+      <div id="alerts"></div>
+      <div class="kpi" id="kpi"></div>
+      <div class="tablewrap"><table id="legTable"></table></div>
+      <p class="note">Aire = avance relativo a la masa de aire (Va·t, igual con o sin viento). Suelo = avance sobre el terreno, resultado de sumar el viento. Rumbo = hacia dónde apunta la proa. Corrección = ángulo entre proa y trayectoria sobre el terreno. Δh efectiva = altura de la pierna menos la perdida en el giro que la inicia.</p>
+      <table id="holdTable"></table>
+      <div class="stage" style="margin-top:10px"><h4>Guardar este plan en la bitácora</h4>
+        <div class="row" style="align-items:end">
+          <div><label>Salto</label><select id="planJumpSel"></select></div>
+          <div><button id="planSave" class="primary" style="width:100%">Guardar plan</button></div>
+        </div>
+        <div id="planSaveMsg" class="note">Se guarda una copia fija del plan (objetivo, viento, velamen, circuito, zona de espera y obstáculos) para compararlo después con el recorrido real.</div>
+      </div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Velamen</summary>
+    <div class="sec">
+      <div class="row">
+        <div><label>Modelo (biblioteca)</label><select id="canopySel"></select></div>
+        <div><label>Nombre</label><input type="text" id="cName"></div>
+      </div>
+      <div class="row row3">
+        <div><label>Superficie <span class="mx" data-ft2="cSize"></span></label><input type="number" id="cSize" step="1" list="sizeList"><datalist id="sizeList"></datalist></div>
+        <div><label>Peso de salida <span class="mx" data-kg="cWeight"></span></label><input type="number" id="cWeight" step="any"></div>
+        <div><label>Carga alar (lb/ft²) <span id="cWLm"></span></label><input type="text" id="cWL" readonly></div>
+      </div>
+      <div class="row">
+        <div><label>Modo de rendimiento</label>
+          <select id="cMode">
+            <option value="model">Derivado de carga alar</option>
+            <option value="direct">Va y Vz directos (ficha / GPS)</option>
+          </select></div>
+        <div><label>Carga alar máx. recomendada <span class="mx" data-wl="cWLmax"></span></label><input type="number" id="cWLmax" step="any"></div>
+      </div>
+      <div class="row" id="modelFields">
+        <div><label>Va de referencia a 1,0 lb/ft² (km/h)</label><input type="number" id="cVaRef" step="0.5"></div>
+        <div><label>Fineza L/D (planeo, sin frenos)</label><input type="number" id="cLD" step="0.1"></div>
+      </div>
+      <div class="row" id="directFields" style="display:none">
+        <div><label>Va horizontal (km/h)</label><input type="number" id="cVa" step="0.5"></div>
+        <div><label>Vz descenso (m/s)</label><input type="number" id="cVz" step="0.05"></div>
+      </div>
+      <div class="kpi" id="canopyKpi"></div>
+      <div class="stage"><h4>Ficha técnica del fabricante</h4>
+        <div class="row row3">
+          <div><label>Fabricante</label><input type="text" id="cMaker" list="makerList" placeholder="Ej.: Performance Designs"></div>
+          <div><label>Celdas</label><select id="cCells"><option value="">—</option><option>7</option><option>9</option><option>21</option><option>27</option></select></div>
+          <div><label>Planta</label><select id="cPlan"><option value="">—</option><option value="rect">Rectangular</option><option value="semi">Semielíptica</option><option value="elip">Elíptica</option><option value="cross">Cross-braced</option></select></div>
+        </div>
+        <div class="row row3">
+          <div><label>Ángulo de trim / calaje (°)</label><input type="number" id="cTrim" step="0.1" placeholder="si el fabricante lo publica"></div>
+          <div><label>Ángulo de planeo γ (calculado)</label><input type="text" id="cGamma" readonly></div>
+          <div><label>Fuente de los datos</label><input type="text" id="cSrc" placeholder="manual, URL, GPS…"></div>
+        </div>
+        <div class="btns">
+          <button id="cSearch">Buscar ficha técnica en internet</button>
+          <button id="cMakerSite">Página del fabricante</button>
+          <button id="cSearchLW">Buscar tabla de carga alar</button>
+        </div>
+        <p class="note">Los botones abren la búsqueda en una pestaña nueva; los valores encontrados se cargan acá a mano. Los fabricantes publican superficie, tamaños y cargas alares recomendadas (a menudo como imagen o PDF), pero casi nunca la velocidad propia, la fineza ni el ángulo de ataque: esos se obtienen con mayor exactitud calibrando con GPS. γ = arctan(Vz/Va) es el ángulo de la trayectoria respecto del aire; el ángulo de ataque es el ángulo entre la cuerda y esa trayectoria, y depende del calaje (trim) y de la geometría de la vela.</p>
+        <datalist id="makerList"><option value="Performance Designs"><option value="NZ Aerosports"><option value="Aerodyne Research"><option value="Fluid Wings"><option value="Squirrel"><option value="Icarus Canopies"><option value="Precision Aerodynamics"><option value="JYRO"></datalist>
+      </div>
+      <div class="btns">
+        <button id="cAdd" class="primary">+ Agregar modelo</button>
+        <button id="cEdit">Editar ficha</button>
+        <button id="cSaveMine">Guardar como modelo propio</button>
+        <button id="cLib">Biblioteca…</button>
+        <button id="cDel" class="danger">Eliminar</button>
+      </div>
+      <p class="note">Modelo: con geometría y coeficientes aerodinámicos constantes, sustentación = peso ⇒ V ∝ √(W/S); Va = Va<sub>ref</sub>·√(carga alar), Vz = Va/(L/D). <b>Los valores precargados son estimaciones de referencia, no datos oficiales del fabricante.</b> Lo más confiable es calibrarlos con tus propios saltos en la pestaña GPS.</p>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Viento</summary>
+    <div class="sec">
+      <svg id="compass" width="120" height="130" viewBox="-60 -60 120 128"></svg>
+      <div class="row">
+        <div><label>Unidad</label><select id="wUnit"><option value="kmh">km/h</option><option value="kt">nudos</option><option value="ms">m/s</option></select></div>
+        <div><label>Viento por pierna</label><select id="wMode"><option value="single">Único (mismo en todas)</option><option value="layers">Por capa (editable)</option></select></div>
+      </div>
+      <div id="windRows"></div>
+      <p class="note">Dirección = de dónde <b>viene</b> el viento (grados verdaderos). Cada pierna usa el viento a su altura media.</p>
+      <div class="row">
+        <div><label>Exponente de gradiente α</label><input type="number" id="wAlpha" step="0.01" value="0.14"></div>
+        <div style="display:flex;align-items:end"><button id="wGrad" style="width:100%">Aplicar gradiente desde superficie</button></div>
+      </div>
+      <p class="note">Ley de potencia V(h) = V<sub>33 ft (10 m)</sub>·(h / 33 ft)<sup>α</sup>; α ≈ 0,10–0,16 en terreno abierto.</p>
+      <div class="btns"><button id="wFetch">Cargar pronóstico actual (Open-Meteo)</button></div>
+      <div id="wFetchInfo" class="note"></div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Circuito, objetivo y zona de espera</summary>
+    <div class="sec">
+      <div class="row row4">
+        <div><label>Inicio inicial (ft) <span class="mx" data-ft="hIni"></span></label><input type="number" id="hIni" value="1000" step="50"></div>
+        <div><label>Inicio básica (ft) <span class="mx" data-ft="hBas"></span></label><input type="number" id="hBas" value="500" step="50"></div>
+        <div><label>Inicio final (ft) <span class="mx" data-ft="hFin"></span></label><input type="number" id="hFin" value="300" step="50"></div>
+        <div><label>Pérdida por giro (ft) <span class="mx" data-ft="turnLoss"></span></label><input type="number" id="turnLoss" value="0" step="5"></div>
+      </div>
+      <p class="note">Todas las alturas en <b>pies</b> sobre el terreno. La pérdida por giro se descuenta de la básica y de la final (giros de 90° a 500 ft (152 m) y 300 ft (91 m)).</p>
+      <div class="row">
+        <div><label>Forma del circuito</label><select id="patMode"><option value="std">Estándar (piernas a 90°, según alturas)</option><option value="custom">Personalizada (puntos arrastrados)</option></select></div>
+        <div style="display:flex;align-items:end"><button id="patReset" style="width:100%">Volver al circuito estándar</button></div>
+      </div>
+      <div id="patInfo" class="note" style="color:#1d1d1f"></div>
+      <p class="note"><b>En el mapa:</b> arrastrá los puntos de inicial, básica y final para cambiar la forma del circuito (el resto se acomoda manteniendo la altura de entrada), y tocá cualquier etiqueta ✎ para escribir su valor. En modo personalizado las alturas de los puntos de básica y final resultan del planeo con el viento.</p>
+      <div class="row">
+        <div><label>Sentido de giros</label><select id="turnSide"><option value="L">Izquierda</option><option value="R">Derecha</option></select></div>
+        <div><label>Dirección de aterrizaje</label><select id="finMode"><option value="wind">Enfrentando al viento (auto)</option><option value="manual">Rumbo elegido (°)</option><option value="runway">Paralela a la pista</option><option value="click">Definida en el mapa</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Rumbo de final (° verdaderos)</label><input type="number" id="finHdg" value="0" step="1"></div>
+        <div><label>Básica</label><select id="baseMode"><option value="crab">Corrigiendo deriva</option><option value="drift">Rumbo perpendicular (deriva)</option></select></div>
+      </div>
+      <div class="row row3" id="rwyRow">
+        <div><label>Pista (designador)</label><input type="text" id="rwy" placeholder="Ej.: 18, 36L"></div>
+        <div><label>Declinación magnética (°, E + / O −)</label><input type="number" id="decl" step="0.1" value="0"></div>
+        <div style="display:flex;align-items:end"><button id="pickF" style="width:100%">Definir final con clic</button></div>
+      </div>
+      <p class="note">El designador de pista indica el rumbo <b>magnético</b> /10. Rumbo verdadero = magnético + declinación (en Argentina la declinación es oeste, negativa; consultá el valor vigente para tu zona). "Definir final con clic": hacé clic en el punto desde donde querés llegar al objetivo.</p>
+      <div id="finComp"></div>
+      <div class="row">
+        <div><label>Objetivo lat</label><input type="number" id="tLat" step="0.00001"></div>
+        <div><label>Objetivo lon</label><input type="number" id="tLon" step="0.00001"></div>
+      </div>
+      <div class="row">
+        <div><label>Buscar lugar</label><input type="text" id="search" placeholder="Ej.: aeródromo, ciudad…"></div>
+        <div style="display:flex;align-items:end;gap:6px"><button id="searchBtn">Buscar</button><button id="geoBtn">Mi ubicación</button></div>
+      </div>
+      <div class="btns">
+        <button id="pickT" class="primary">Ubicar objetivo con clic</button>
+        <button id="pickH">Ubicar zona de espera con clic</button>
+        <button id="suggestH">Zona de espera automática</button>
+      </div>
+      <div class="row">
+        <div><label>Zona de espera</label><select id="hOn"><option value="1">Mostrar y calcular</option><option value="0">Ocultar</option></select></div>
+        <div><label>Ubicación</label><select id="hMode"><option value="auto">Automática según viento</option><option value="manual">Manual (arrastrar / clic)</option></select></div>
+      </div>
+      <p class="note">El objetivo y la zona de espera también se arrastran sobre el mapa. La ubicación se recuerda entre sesiones.</p>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Obstáculos y turbulencia mecánica</summary>
+    <div class="sec">
+      <div class="row row3">
+        <div><label>Largo de la estela</label><select id="wkFactor"><option value="10">10 × H</option><option value="15" selected>15 × H</option><option value="20">20 × H</option></select></div>
+        <div><label>Apertura lateral (°)</label><input type="number" id="wkAngle" value="10" step="1"></div>
+        <div><label>Altura afectada (× H)</label><input type="number" id="wkHmul" value="2" step="0.5"></div>
+      </div>
+      <div class="btns">
+        <button id="obsPoint">Agregar árbol / poste (clic)</button>
+        <button id="obsPoly">Dibujar contorno (galpón, arboleda)</button>
+        <button id="obsFinish" style="display:none" class="primary">Terminar contorno</button>
+        <button id="obsCancel" style="display:none">Cancelar</button>
+      </div>
+      <div class="tablewrap"><table id="obsList"></table></div>
+      <div class="row"><div><label>Mostrar estelas en el mapa</label><select id="obsOn"><option value="1">Sí</option><option value="0">No</option></select></div><div></div></div>
+      <p class="note">H = altura del obstáculo. Al chocar con un obstáculo el flujo se separa en las aristas: inmediatamente detrás se forma una <b>zona de rotor</b> (recirculación, ≈ 3 H, color fuerte) y más atrás una <b>estela turbulenta</b> que se disipa con la distancia (MIP: 10 a 20 H con viento moderado, color suave). La estela se orienta con el viento en superficie y se ensancha hacia sotavento. Es una regla práctica, no una simulación del flujo: la extensión real depende de la velocidad del viento, la forma y porosidad del obstáculo y la estabilidad del aire.</p>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Circuito estándar de la escuela</summary>
+    <div class="sec">
+      <div class="row row3">
+        <div><label>Final: punto → objetivo (ft) <span class="mx" data-ft="rFin"></span></label><input type="number" id="rFin" value="400" step="25"></div>
+        <div><label>Básica: longitud (ft) <span class="mx" data-ft="rBas"></span></label><input type="number" id="rBas" value="300" step="25"></div>
+        <div><label>Inicial: longitud (ft) <span class="mx" data-ft="rIni"></span></label><input type="number" id="rIni" value="1200" step="25"></div>
+      </div>
+      <div class="row row3">
+        <div><label>Zona de espera: radio estándar (ft) <span class="mx" data-ft="hRad"></span></label><input type="number" id="hRad" value="500" step="50"></div>
+        <div><label>Abandonar la zona a (ft) <span class="mx" data-ft="hLeave"></span></label><input type="number" id="hLeave" value="1300" step="50"></div>
+        <div><label>Viento fuerte desde (km/h)</label><input type="number" id="hThr" value="15" step="1"></div>
+      </div>
+      <p class="note">MIP: permanecer en la zona de espera hasta cerca de los 1.300 ft (400 m) y desde allí volar al punto de inicial (1.000 ft (305 m)). Ubicación automática: con viento fuerte, a barlovento del punto de inicial; con viento suave, al costado de la inicial, del lado exterior del circuito (Figura 3 del MIP). La distancia se calcula para salir del borde de la zona a la altura indicada y llegar al punto de inicial justo a su altura.</p>
+      <div class="row">
+        <div><label>Mostrar en el mapa</label><select id="rOn"><option value="1">Sí (línea blanca punteada)</option><option value="0">No</option></select></div>
+        <div></div>
+      </div>
+      <div class="btns">
+        <button id="rCal">Calibrar velamen y viento con el estándar</button>
+        <button id="rTurn">Calcular pérdida por giro para que cierre la básica</button>
+      </div>
+      <table id="refTable"></table>
+      <div id="refInfo" class="note"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>Fundamento y limitaciones</summary>
+    <div class="sec note" style="font-size:12px;color:var(--ink)">
+      <p><b>Tiempo por pierna.</b> t = Δh<sub>efectiva</sub>/Vz. El viento no altera el descenso respecto del aire: con alturas fijas, el tiempo de cada pierna no depende del viento.</p>
+      <p><b>Distancia por pierna.</b> Para mantener una trayectoria û sobre el terreno, la componente transversal del vector aire anula la del viento: V<sub>suelo</sub> = √(Va² − W<sub>⊥</sub>²) + W<sub>∥</sub>; d = V<sub>suelo</sub>·t.</p>
+      <p><b>Pérdida por giro.</b> En un giro con inclinación φ la sustentación debe valer W/cos φ; con coeficiente constante, la velocidad aumenta en 1/√cos φ y la tasa de descenso crece. Esa altura adicional se consume en el giro y no queda disponible para el tramo recto.</p>
+      <p><b>Construcción.</b> El circuito se calcula hacia atrás desde el objetivo (final → básica → inicial). La zona de espera se abandona a h<sub>inicial</sub> + Vz·t<sub>tránsito</sub>.</p>
+      <p><b>No modelado:</b> desplazamiento horizontal durante el giro, frenos, planeo final, turbulencia, térmicas y cambios del viento durante el descenso. Es una herramienta de estudio y planificación: no reemplaza la observación del viento en la zona ni las indicaciones del instructor.</p>
+    </div>
+  </details>
+</div>
+
+<!-- ============================ GPS ============================ -->
+<div class="pane" id="pane-gps">
+  <div class="pad">
+    <div class="row">
+      <div><label>Archivo de trayectoria (FlySight 1/2 .CSV o .GPX)</label><input type="file" id="gpsFile" accept=".csv,.CSV,.gpx,.GPX,.txt"></div>
+      <div><label>Elevación del terreno (ft s.n.m.) <span class="mx" data-ft="gGround"></span></label><input type="number" id="gGround" step="1" placeholder="auto: punto de aterrizaje"><div class="note" id="gGroundInfo" style="margin:2px 0 0"></div></div>
+    </div>
+    <div class="row row3">
+      <div><label>Ajuste: desde (ft AGL) <span class="mx" data-ft="fitMax"></span></label><input type="number" id="fitMax" value="3000" step="100"></div>
+      <div><label>hasta (ft AGL) <span class="mx" data-ft="fitMin"></span></label><input type="number" id="fitMin" value="100" step="50"></div>
+      <div><label>Excluir giros &gt; (°/s)</label><input type="number" id="fitTurn" value="12" step="1"></div>
+    </div>
+    <p class="note">Formatos: FlySight 1 (TRACK.CSV con columnas time, lat, lon, hMSL, velN, velE, velD…), FlySight 2 (líneas $GNSS) y GPX de cualquier app de celular (las velocidades se derivan de las posiciones). El archivo se procesa en tu navegador; no se envía a ningún servidor.</p>
+    <div id="gpsMsg"></div>
+    <div id="gpsOut" style="display:none">
+      <div class="kpi" id="gpsKpi"></div>
+      <svg id="altChart" width="448" height="160" style="width:100%;height:auto"></svg>
+      <h4 style="margin:10px 0 4px">Calibración del velamen (vuelo bajo velamen)</h4>
+      <div id="calibBox"></div>
+      <div class="btns">
+        <button id="applyCanopy" class="primary">Aplicar Va/Vz al velamen activo</button>
+        <button id="applyWind">Usar este viento en el planificador</button>
+      </div>
+      <h4 style="margin:10px 0 4px">Planificado vs. volado</h4>
+      <div class="tablewrap"><table id="cmpTable"></table></div>
+      <p class="note">El plan usa el velamen y el viento activos en el Planificador. Para aislar la técnica de pilotaje de los errores de estimación, primero aplicá Va/Vz y el viento estimados de este salto. El objetivo debe estar ubicado en la zona de saltos real.</p>
+      <div class="btns">
+        <button id="fitTrack">Encuadrar trayectoria</button>
+        <button id="centerTarget">Centrar en el objetivo</button>
+        <button id="saveJump" class="primary">Guardar en bitácora</button>
+        <button id="clearTrack">Quitar trayectoria del mapa</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ BITÁCORA ============================ -->
+<div class="pane" id="pane-log">
+  <div class="pad">
+    <details style="border:1px solid var(--line);border-radius:8px;margin-bottom:10px">
+      <summary>Titular de la libreta</summary>
+      <div class="sec">
+        <div class="row">
+          <div><label>Nombre y apellido</label><input type="text" id="lOwner"></div>
+          <div><label>Licencia / Nº ANAC del titular (opcional)</label><input type="text" id="lLic"></div>
+        </div>
+        <div class="row row4">
+          <div><label>Caída libre previa: horas</label><input type="number" id="lH" min="0" step="1"></div>
+          <div><label>minutos</label><input type="number" id="lM" min="0" max="59" step="1"></div>
+          <div><label>segundos</label><input type="number" id="lS" min="0" max="59" step="1"></div>
+          <div></div>
+        </div>
+        <p class="note">Caída libre acumulada <b>antes</b> del primer salto cargado en la app (la que figura en tu libreta de papel). Se suma al tiempo de cada salto para calcular el Total Caída Libre.</p>
+      </div>
+    </details>
+    <div class="btns">
+      <button id="jNew" class="primary">Nuevo salto</button>
+      <button id="jExport">Exportar copia (.json)</button>
+      <button id="jImport">Importar copia</button>
+      <button id="jCsv">Exportar planilla (.csv)</button>
+      <input type="file" id="jFile" accept=".json" style="display:none">
+    </div>
+    <div class="row row4" style="align-items:end">
+      <div><label>Imprimir desde Nº</label><input type="number" id="pFrom"></div>
+      <div><label>hasta Nº</label><input type="number" id="pTo"></div>
+      <div><label>Objetivos y resultados</label><select id="pObs"><option value="1">Incluir (con esquema del circuito)</option><option value="0">No incluir</option></select></div>
+      <div><button id="jPrint" style="width:100%">Imprimir libreta ANAC</button></div>
+    </div>
+    <p class="note">Los datos se guardan en este navegador, en esta computadora. Exportá una copia periódicamente: si se borran los datos del navegador o abrís el archivo en otro equipo, la bitácora no estará allí.</p>
+    <div class="kpi" id="logKpi"></div>
+    <div class="tablewrap"><table id="jList"></table></div>
+
+    <div id="jForm" style="display:none;margin-top:12px">
+      <h3 style="margin:6px 0" id="jTitle">Salto</h3>
+      <div class="stage"><h4>Libreta ANAC</h4>
+        <div class="row row4">
+          <div><label>Salto Nº</label><input type="number" id="jNum"></div>
+          <div><label>Fecha</label><input type="date" id="jDate"></div>
+          <div style="grid-column:span 2"><label>Lugar</label><input type="text" id="jDz" placeholder="Ej.: Baradero"></div>
+        </div>
+        <div class="row row4">
+          <div><label>Avión (modelo)</label><input type="text" id="jPlane" list="planeList" placeholder="Ej.: Cessna 182"></div>
+          <div><label>Matrícula</label><input type="text" id="jReg" placeholder="Opcional"></div>
+          <div style="grid-column:span 2"><label>Equipamiento</label><input type="text" id="jEquip" list="equipList" placeholder="Ej.: Safire 2 209"></div>
+        </div>
+        <div class="row row4">
+          <div><label>Altura de salida (ft) <span class="mx" data-ft="jExit"></span></label><input type="number" id="jExit" step="100"></div>
+          <div><label>Tiempo de caída libre (s)</label><input type="number" id="jFF" step="1"></div>
+          <div><label>Total caída libre</label><input type="text" id="jTotal" readonly></div>
+          <div><label>Apertura (ft) <span class="mx" data-ft="jDeploy"></span></label><input type="number" id="jDeploy" step="100"></div>
+        </div>
+        <div class="row">
+          <div><label>Instructor (nombre y apellido)</label><input type="text" id="jInstr" list="instrList"></div>
+          <div><label>Licencia ANAC del instructor</label><input type="text" id="jInstrLic"></div>
+        </div>
+        <label>Firma (dibujala con el dedo, el lápiz o el mouse)</label>
+        <canvas id="sigPad" width="880" height="200" style="width:100%;height:100px;border:1px dashed #bbb;border-radius:6px;background:#fff;touch-action:none"></canvas>
+        <div class="btns"><button id="sigClear">Borrar firma</button></div>
+      </div>
+
+      <div class="stage"><h4>Datos complementarios</h4>
+        <div class="row row4">
+          <div><label>Tipo / nivel</label><input type="text" id="jType" placeholder="CLA, AFF, 3-way…"></div>
+          <div><label>Velamen (para cálculos)</label><select id="jCanopy"></select></div>
+          <div><label>Peso de salida <span class="mx" data-kg="jWeight"></span></label><input type="number" id="jWeight" step="any"></div>
+          <div><label>Distancia al objetivo (ft) <span class="mx" data-ft="jDist"></span></label><input type="number" id="jDist"></div>
+        </div>
+        <div class="row"><div><label>Viento en superficie</label><input type="text" id="jWind" placeholder="Ej.: 340° / 12 km/h"></div><div></div></div>
+      </div>
+
+      <div class="stage"><h4>1 · Caída libre</h4>
+        <div class="row"><div><label>Objetivos</label><textarea id="jFFObj"></textarea></div><div><label>Resultados</label><textarea id="jFFRes"></textarea></div></div>
+        <div class="row"><div><label>Autoevaluación</label><select id="jFFScore"></select></div><div></div></div>
+      </div>
+      <div class="stage"><h4>2 · Manejo del velamen</h4>
+        <div class="row"><div><label>Objetivos</label><textarea id="jCPObj"></textarea></div><div><label>Resultados</label><textarea id="jCPRes"></textarea></div></div>
+        <div class="row"><div><label>Autoevaluación</label><select id="jCPScore"></select></div><div></div></div>
+      </div>
+      <div class="stage"><h4>3 · Aterrizaje</h4>
+        <div class="row"><div><label>Objetivos</label><textarea id="jLDObj"></textarea></div><div><label>Resultados</label><textarea id="jLDRes"></textarea></div></div>
+        <div class="row"><div><label>Autoevaluación</label><select id="jLDScore"></select></div><div></div></div>
+      </div>
+      <div class="stage"><h4>Circuito: planificado vs. real</h4>
+        <div id="jPlanInfo" class="note"></div>
+        <div class="btns">
+          <button id="jViewMap" class="primary">Ver en el mapa</button>
+          <button id="jSavePlan">Guardar el plan actual del planificador</button>
+          <button id="jManual">Cargar recorrido manual (4 puntos)</button>
+          <button id="jDraw">Trazar recorrido a mano</button>
+          <button id="jClearManual" class="danger">Borrar recorrido manual</button>
+        </div>
+        <div class="tablewrap"><table id="jCmp"></table></div>
+        <div id="jSvg" style="text-align:center;margin-top:6px"></div>
+      </div>
+      <div><label>Observaciones generales</label><textarea id="jNotes"></textarea></div>
+      <div id="jGpsInfo" class="note"></div>
+      <div class="btns">
+        <button id="jSave" class="primary">Guardar</button>
+        <button id="jShowTrack">Ver y analizar trayectoria</button>
+        <button id="jAttach">Adjuntar trayectoria GPS</button>
+        <input type="file" id="jTrackFile" accept=".csv,.CSV,.gpx,.GPX,.txt" style="display:none">
+        <button id="jClose">Cerrar</button>
+        <button id="jDelete" class="danger">Eliminar salto</button>
+      </div>
+    </div>
+    <datalist id="planeList">
+      <option value="Cessna 182"><option value="Cessna 206"><option value="Cessna 208 Caravan"><option value="Pilatus PC-6 Porter">
+      <option value="DHC-6 Twin Otter"><option value="PAC 750XL"><option value="Short Skyvan"><option value="Otro">
+    </datalist>
+    <datalist id="equipList"></datalist>
+    <datalist id="instrList"></datalist>
+  </div>
+</div>
+
+<!-- ============================ METEO ============================ -->
+<div class="pane" id="pane-met">
+  <div class="pad">
+    <p class="note">Ubicación: el objetivo del Planificador (<span id="metLoc"></span>).</p>
+    <div class="links" id="metLinks"></div>
+    <div class="btns"><button id="metFetch" class="primary">Resumen de las próximas horas (Open-Meteo)</button></div>
+    <div id="metOut" class="tablewrap"></div>
+    <p class="note">Niveles de presión aproximados en atmósfera estándar: 925 hPa ≈ 2.500 ft (760 m) s.n.m.; 850 hPa ≈ 4.800 ft (1.460 m); 700 hPa ≈ 9.900 ft (3.000 m). Restá la elevación del terreno para obtener la altura AGL. Son pronósticos de modelos numéricos: contrastalos con la manga, la cinta de deriva y el criterio del instructor.</p>
+  </div>
+</div>
+</aside>
+<div id="mapwrap"><div id="map"></div><div class="hint" id="hint" style="display:none"></div></div>
+</div>
+
+<!-- ============================ FICHA DE VELAMEN (alta / edición) ============================ -->
+<div id="cModal" class="modal" style="display:none;z-index:2100">
+  <div class="modal-box">
+    <h3 id="cmTitle" style="margin:0 0 8px">Agregar modelo a la biblioteca</h3>
+    <div class="row row3">
+      <div><label>Fabricante</label><input type="text" id="cmMaker" list="makerList" placeholder="Ej.: Performance Designs"></div>
+      <div><label>Modelo</label><input type="text" id="cmModel" placeholder="Ej.: Katana, Navigator…"></div>
+      <div><label>Categoría</label><select id="cmCat"></select></div>
+    </div>
+    <div class="row row3">
+      <div><label>Celdas</label><select id="cmCells"><option value="">—</option><option>7</option><option>9</option><option>21</option><option>27</option></select></div>
+      <div><label>Planta</label><select id="cmPlan"><option value="">—</option><option value="rect">Rectangular</option><option value="semi">Semielíptica</option><option value="elip">Elíptica</option><option value="cross">Cross-braced</option></select></div>
+      <div><label>Tamaños disponibles (ft², separados por coma)</label><input type="text" id="cmSizes" placeholder="Ej.: 120, 135, 150"></div>
+    </div>
+    <div class="row">
+      <div><label>Tu tamaño <span class="mx" data-ft2="cmSize"></span></label><input type="number" id="cmSize" step="any" list="cmSizeList"><datalist id="cmSizeList"></datalist></div>
+      <div><label>Tu peso de salida <span class="mx" data-kg="cmWeight"></span></label><input type="number" id="cmWeight" step="any"></div>
+    </div>
+    <div class="row">
+      <div><label>Carga alar resultante</label><input type="text" id="cmWL" readonly></div>
+      <div><label>Carga alar máx. recomendada por el fabricante <span class="mx" data-wl="cmWLmax"></span></label><input type="number" id="cmWLmax" step="any"></div>
+    </div>
+    <div class="row">
+      <div><label>Rendimiento</label><select id="cmMode"><option value="model">Estimar por categoría y carga alar</option><option value="direct">Valores medidos (ficha técnica o GPS)</option></select></div>
+      <div><label>Ángulo de trim / calaje (°)</label><input type="number" id="cmTrim" step="0.1" placeholder="si se publica"></div>
+    </div>
+    <div class="row" id="cmModelFields">
+      <div><label>Va de referencia a 1,0 lb/ft² (km/h)</label><input type="number" id="cmVaRef" step="0.5"></div>
+      <div><label>Fineza L/D sin frenos</label><input type="number" id="cmLD" step="0.1"></div>
+    </div>
+    <div class="row" id="cmDirectFields" style="display:none">
+      <div><label>Va horizontal (km/h)</label><input type="number" id="cmVa" step="0.1"></div>
+      <div><label>Vz descenso (m/s)</label><input type="number" id="cmVz" step="0.01"></div>
+    </div>
+    <div class="kpi" id="cmKpi"></div>
+    <div class="row">
+      <div><label>Fuente de los datos</label><input type="text" id="cmSrc" placeholder="manual del fabricante, GPS salto Nº…"></div>
+      <div><label>Notas</label><input type="text" id="cmNotes" placeholder="Ej.: línea de trims, comportamiento en el flare…"></div>
+    </div>
+    <p class="note">Si no tenés valores medidos, la app estima la velocidad a partir de la categoría y tu carga alar (V ∝ √carga alar). Después del primer salto con GPS, reemplazalos por los medidos (pestaña GPS → “Aplicar Va/Vz al velamen activo”).</p>
+    <div class="btns" style="justify-content:flex-end">
+      <button id="cmCancel">Cancelar</button>
+      <button id="cmSave" class="primary">Guardar en la biblioteca</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ BIBLIOTECA ============================ -->
+<div id="libModal" class="modal" style="display:none">
+  <div class="modal-box" style="max-width:940px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Biblioteca de velámenes</h3><button id="libClose">Cerrar</button></div>
+    <div class="btns">
+      <button id="libAdd" class="primary">+ Agregar modelo</button>
+      <button id="libExport">Exportar biblioteca (.json)</button>
+      <button id="libImport">Importar biblioteca</button>
+      <input type="file" id="libFile" accept=".json" style="display:none">
+      <button id="libReset">Restaurar precargados</button>
+    </div>
+    <p class="note">Podés pasarle tu biblioteca a otra persona con “Exportar”; al importarla se agregan los modelos nuevos sin borrar los tuyos.</p>
+    <div class="tablewrap" id="libTable"></div>
+  </div>
+</div>
+
+<div id="updBanner">Hay una versión nueva de la app <button id="updReload">Actualizar</button></div>
+<script>
+/* ===================== Utilidades ===================== */
+const FT = 0.3048, LB = 2.20462, KMH = 1/3.6, KT = 0.514444;
+const deg = r => r*180/Math.PI, rad = d => d*Math.PI/180;
+const norm360 = a => ((a%360)+360)%360;
+const $ = id => document.getElementById(id);
+const fmm = (ftv, n=0) => (ftv==null||ftv===""||!isFinite(+ftv)) ? "—" : `${(+ftv).toLocaleString("es-AR",{maximumFractionDigits:n})} ft (${(+ftv*0.3048).toLocaleString("es-AR",{maximumFractionDigits:n})} m)`;
+const mOf = (ftv) => (ftv==null||ftv===""||!isFinite(+ftv)) ? "—" : `${Math.round(+ftv*0.3048).toLocaleString("es-AR")} m`;
+const fmt = (x, n=0) => (x==null||!isFinite(x)) ? "—" : x.toLocaleString("es-AR",{minimumFractionDigits:n, maximumFractionDigits:n});
+const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const median = a => { if(!a.length) return NaN; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+function download(name, text, type){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); }
+
+/* Persistencia local (con respaldo en memoria si el navegador no la permite) */
+const memStore = {};
+const store = {
+  get(k, def){ try { const v = localStorage.getItem("paraca_"+k); return v ? JSON.parse(v) : def; } catch(e){ return k in memStore ? memStore[k] : def; } },
+  set(k, v){ try { localStorage.setItem("paraca_"+k, JSON.stringify(v)); return true; }
+              catch(e){ memStore[k]=v; $("storeWarn").innerHTML = `<div class="warn" style="margin:8px 16px">Este navegador no permite guardar datos en este contexto (o el espacio se agotó). Los cambios se mantienen sólo mientras la página esté abierta: exportá una copia desde Bitácora.</div>`; return false; } }
+};
+
+/* Campos dobles pies ⇄ metros: se puede escribir en cualquiera de los dos y el otro se completa solo.
+   El valor de trabajo de la app es siempre el de pies. */
+const DUAL = [];
+/* Cada spec: unidad principal (la que usa la app) ⇄ unidad secundaria. k = secundaria / principal. */
+const DUAL_SPECS = {
+  ft:  { pu:"ft",     su:"m",     sid:"m",     k:0.3048,     pRound:v=>Math.round(v),           sRound:v=>Math.abs(v)<100 ? +v.toFixed(1) : Math.round(v) },
+  ft2: { pu:"ft²",    su:"m²",    sid:"m2",    k:0.09290304, pRound:v=>Math.round(v),           sRound:v=>+v.toFixed(1) },
+  kg:  { pu:"kg",     su:"lb",    sid:"lb",    k:2.20462262, pRound:v=>+v.toFixed(1),           sRound:v=>Math.abs(v)<100 ? +v.toFixed(1) : Math.round(v) },
+  wl:  { pu:"lb/ft²", su:"kg/m²", sid:"kgm2", k:4.88242764, pRound:v=>+v.toFixed(2),           sRound:v=>+v.toFixed(1) }
+};
+function setupDualUnits(){
+  for (const [kind, sp_] of Object.entries(DUAL_SPECS)){
+    document.querySelectorAll(`.mx[data-${kind}]`).forEach(sp=>{
+      const pIn = $(sp.dataset[kind]); if (!pIn) return;
+      const lab = sp.parentNode; sp.remove();
+      lab.childNodes.forEach(n=>{ if (n.nodeType===3) n.textContent = n.textContent.replace(/\s*\(ft\)/,"").replace("(ft AGL)","(AGL)").replace("(ft s.n.m.)","(s.n.m.)"); });
+      const row = lab.closest(".row"); if (row && row.classList.contains("row4")) row.classList.remove("row4");
+      const wrap = document.createElement("div"); wrap.className = "dual";
+      const up = document.createElement("div"); up.className = "u"; const us = document.createElement("div"); us.className = "u m";
+      pIn.parentNode.insertBefore(wrap, pIn); up.appendChild(pIn); up.insertAdjacentHTML("beforeend", `<span>${sp_.pu}</span>`);
+      const sIn = document.createElement("input"); sIn.type = "number"; sIn.step = "any"; sIn.id = pIn.id + "_" + sp_.sid;
+      if (pIn.placeholder) sIn.placeholder = "auto";
+      us.appendChild(sIn); us.insertAdjacentHTML("beforeend", `<span>${sp_.su}</span>`);
+      wrap.append(up, us);
+      sIn.addEventListener("input", ()=>{
+        const v = sIn.value; pIn.value = (v==="" || !isFinite(+v)) ? "" : sp_.pRound(+v/sp_.k);
+        pIn.dispatchEvent(new Event("input", { bubbles:true })); pIn.dispatchEvent(new Event("change", { bubbles:true }));
+      });
+      DUAL.push([pIn, sIn, sp_]);
+    });
+  }
+}
+function updateMetricLabels(){
+  for (const [p, s2, sp_] of DUAL){ if (document.activeElement === s2) continue;
+    const v = p.value; s2.value = (v==="" || !isFinite(+v)) ? "" : sp_.sRound(+v*sp_.k); }
+}
+document.addEventListener("input", updateMetricLabels);
+
+/* ===================== Pestañas ===================== */
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function showTab(t){ if (t!=="log" && typeof exitJumpView==="function") exitJumpView(); document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on", p.id==="pane-"+t)); if (t==="met") renderMetLinks(); if (t==="log") renderLog(); }
+
+/* ===================== Biblioteca de velámenes ===================== */
+const DEFAULT_LIB = [
+  { id:"gen-f111", cat:"escuela", name:"Genérico escuela F-111 (7 celdas)", size:288, weight:85, mode:"model", vaRef:34, ld:2.3, wlMax:0.85, sizes:[230,250,270,288,300] },
+  { id:"gen-zp9", cat:"escuela",  name:"Genérico escuela ZP (9 celdas)",    size:260, weight:85, mode:"model", vaRef:36, ld:2.5, wlMax:0.9,  sizes:[220,240,260,280,300] },
+  { id:"pd-nav", cat:"escuela", maker:"Performance Designs", src:"estimado por categoría",   name:"PD Navigator (estimado)",           size:260, weight:85, mode:"model", vaRef:36, ld:2.5, wlMax:0.9,  sizes:[200,220,240,260,280,300] },
+  { id:"pd-pulse", cat:"intermedio", maker:"Performance Designs", src:"estimado por categoría", name:"PD Pulse (estimado)",               size:210, weight:85, mode:"model", vaRef:37, ld:2.7, wlMax:1.1,  sizes:[150,170,190,210,230,260] },
+  { id:"pd-sabre3", cat:"intermedio", maker:"Performance Designs", src:"estimado por categoría",name:"PD Sabre3 (estimado)",              size:190, weight:85, mode:"model", vaRef:38, ld:2.7, wlMax:1.3,  sizes:[120,135,150,170,190,210,230,260] },
+  { id:"pd-silh", cat:"intermedio", maker:"Performance Designs", src:"estimado por categoría",  name:"PD Silhouette (estimado)",          size:190, weight:85, mode:"model", vaRef:38, ld:2.8, wlMax:1.3,  sizes:[135,150,170,190,210,230,260] },
+  { id:"ad-pilot", cat:"intermedio", maker:"Aerodyne Research", src:"estimado por categoría", name:"Aerodyne Pilot (estimado)",         size:188, weight:85, mode:"model", vaRef:38, ld:2.7, wlMax:1.3,  sizes:[150,168,188,210,230] },
+  { id:"nz-safire2", cat:"intermedio", maker:"NZ Aerosports", src:"estimado por categoría",name:"NZ Aerosports Safire 2 (estimado)", size:209, weight:85, mode:"model", vaRef:37, ld:2.6, wlMax:1.1, sizes:[149,169,189,209,229,249] },
+  { id:"gen-ellip", cat:"intermedio",name:"Genérico elíptico intermedio",      size:150, weight:85, mode:"model", vaRef:40, ld:2.9, wlMax:1.6,  sizes:[120,135,150,170] },
+  { id:"gen-alta", cat:"alta", name:"Genérico alta performance elíptico (estimado)", size:120, weight:85, mode:"model", vaRef:42, ld:3.0, wlMax:2.0, sizes:[84,90,97,104,111,120,135] },
+  { id:"gen-swoop", cat:"swoop", name:"Genérico competencia / swoop cross-braced (estimado)", size:90, weight:85, mode:"model", vaRef:46, ld:3.1, wlMax:2.8, sizes:[64,68,75,79,84,90,96,105] },
+  { id:"gen-tandem", cat:"tandem", name:"Genérico tándem (estimado)", size:330, weight:170, mode:"model", vaRef:33, ld:2.4, wlMax:1.3, sizes:[300,330,365,400] },
+  { id:"direct", cat:"escuela",   name:"Personalizado (Va/Vz medidos)",     size:260, weight:85, mode:"direct", va:32, vz:4.5, vaRef:36, ld:2.5, wlMax:1.0, sizes:[] }
+];
+let LIB = store.get("lib", null) || JSON.parse(JSON.stringify(DEFAULT_LIB));
+DEFAULT_LIB.forEach(d=>{ if (!LIB.some(c=>c.id===d.id)) LIB.splice(LIB.length-1, 0, JSON.parse(JSON.stringify(d))); });
+LIB.forEach(c=>{ if (!c.cat){ const d = DEFAULT_LIB.find(x=>x.id===c.id); c.cat = d ? d.cat : "intermedio"; if (!d) c.user = true; } });
+let current = LIB.find(c=>c.id===store.get("canopyId","pd-nav")) || LIB[0];
+const saveLib = ()=>{ store.set("lib", LIB); store.set("canopyId", current.id); };
+
+function perf(c){
+  const wl = (c.weight*LB)/c.size;
+  let va, vz;
+  if (c.mode === "direct") { va = c.va*KMH; vz = c.vz; }
+  else { va = c.vaRef*KMH*Math.sqrt(wl); vz = va / c.ld; }
+  return { wl, va, vz, ld: va/vz };
+}
+
+/* ===================== Viento ===================== */
+const LEGS = [
+  { key:"ini", name:"Inicial", hex:"#2f6fdf" },
+  { key:"bas", name:"Básica",  hex:"#e0912f" },
+  { key:"fin", name:"Final",   hex:"#d6453d" }
+];
+let wind = store.get("wind", null) || { surface:{dir:0, spd:15*KMH}, ini:{dir:0,spd:15*KMH}, bas:{dir:0,spd:15*KMH}, fin:{dir:0,spd:15*KMH} };
+const unitF = () => ({kmh:KMH, kt:KT, ms:1})[$("wUnit").value];
+const unitLbl = () => ({kmh:"km/h", kt:"kt", ms:"m/s"})[$("wUnit").value];
+
+function legAlts(){ if (isCustom() && CUSTOM_ALTS) return CUSTOM_ALTS; const hI=+$("hIni").value, hB=+$("hBas").value, hF=+$("hFin").value; return { ini:[hI,hB], bas:[hB,hF], fin:[hF,0] }; }
+/* Δh efectiva en ft: la pérdida por giro se descuenta de las piernas que comienzan con un giro de 90° */
+function effDhFt(key){ const a = legAlts()[key], Lt = Math.max(0, +$("turnLoss").value||0); return (a[0]-a[1]) - (key==="ini" ? 0 : Lt); }
+function midAltM(key){ const a=legAlts()[key]; return (a[0]+a[1])/2*FT; }
+
+function setWindSingle(w){ wind.surface = {...w}; LEGS.forEach(l=>wind[l.key]={...w}); $("wMode").value="single"; renderWindRows(); }
+function renderWindRows(){
+  const u = unitF(), mode = $("wMode").value, box = $("windRows");
+  const rows = mode==="single" ? [{key:"surface", name:"Viento"}] : [{key:"surface",name:"Superficie"}, ...LEGS.map(l=>({key:l.key, name:l.name}))];
+  box.innerHTML = rows.map(r=>{
+    const alt = r.key==="surface" ? "33 ft<br>(10 m)" : `${fmt(midAltM(r.key)/FT)} ft<br>(${fmt(midAltM(r.key))} m)`;
+    return `<div class="windrow"><div class="lab">${r.name}<br><span class="note">${alt}</span></div>
+      <div><label>Dirección (°)</label><input type="number" step="5" data-k="${r.key}" data-f="dir" value="${Math.round(wind[r.key].dir)}"></div>
+      <div><label>Velocidad (${unitLbl()})</label><input type="number" step="1" data-k="${r.key}" data-f="spd" value="${(+(wind[r.key].spd/u).toFixed(1))}"></div></div>`;
+  }).join("");
+  box.querySelectorAll("input").forEach(inp=>inp.addEventListener("input", ()=>{
+    const k=inp.dataset.k, f=inp.dataset.f, v=parseFloat(inp.value);
+    if (!isFinite(v)) return;
+    wind[k][f] = f==="spd" ? v*unitF() : norm360(v);
+    if ($("wMode").value==="single" && k==="surface") LEGS.forEach(l=>wind[l.key]={...wind.surface});
+    compute();
+  }));
+}
+function applyGradient(){
+  const a = +$("wAlpha").value;
+  LEGS.forEach(l=>{ const h = Math.max(midAltM(l.key), 10); wind[l.key] = { dir: wind.surface.dir, spd: wind.surface.spd*Math.pow(h/10, a) }; });
+  $("wMode").value = "layers"; renderWindRows(); compute();
+}
+
+/* ===================== Geometría ===================== */
+function windVec(w){ const to = rad(w.dir+180); return [w.spd*Math.sin(to), w.spd*Math.cos(to)]; }
+const unitFromHdg = h => [Math.sin(rad(h)), Math.cos(rad(h))];
+const hdgOf = v => norm360(deg(Math.atan2(v[0], v[1])));
+const dot = (a,b)=>a[0]*b[0]+a[1]*b[1];
+
+function solveLeg(track, W, va, t, mode="crab"){
+  const u = unitFromHdg(track), n = [u[1], -u[0]];
+  const wPerp = dot(W,n);
+  let air, feasible = true;
+  if (mode === "drift") air = [va*u[0], va*u[1]];
+  else if (Math.abs(wPerp) >= va) { feasible = false; air = [va*u[0], va*u[1]]; }
+  else { const aPar = Math.sqrt(va*va - wPerp*wPerp); air = [aPar*u[0] - wPerp*n[0], aPar*u[1] - wPerp*n[1]]; }
+  const ground = [air[0]+W[0], air[1]+W[1]];
+  const disp = [ground[0]*t, ground[1]*t];
+  let crab = norm360(hdgOf(air) - hdgOf(ground)); if (crab>180) crab-=360;
+  return { track, heading:hdgOf(air), gs:Math.hypot(ground[0],ground[1]), along:dot(ground,u), disp, dist:Math.hypot(disp[0],disp[1]), t, crab, feasible };
+}
+
+function finalTrack(o){
+  if (o.finMode==="wind") return norm360(wind.fin.dir);
+  if (o.finMode==="runway"){ const m = parseInt(String(o.rwy||"").replace(/\D/g,""),10); if (isFinite(m) && m>=1 && m<=36) return norm360(m*10 + (+o.decl||0)); }
+  return norm360(o.finHdg);
+}
+function computePattern(c, o){
+  if (isCustom()) return computeCustom(c, o);
+  CUSTOM_ALTS = null;
+  const p = perf(c);
+  const finTrack = finalTrack(o);
+  const s = o.side==="L" ? 1 : -1;
+  const tracks = { fin: finTrack, bas: norm360(finTrack + 90*s), ini: norm360(finTrack + 180) };
+  const res = {}, calm = {};
+  for (const l of LEGS){
+    const dh = Math.max(effDhFt(l.key),0)*FT, t = dh / p.vz;
+    res[l.key] = solveLeg(tracks[l.key], windVec(wind[l.key]), p.va, t, l.key==="bas" ? o.baseMode : "crab");
+    calm[l.key] = p.va*t;
+  }
+  const P = { tgt:[0,0] };
+  P.fin = [-res.fin.disp[0], -res.fin.disp[1]];
+  P.bas = [P.fin[0]-res.bas.disp[0], P.fin[1]-res.bas.disp[1]];
+  P.ini = [P.bas[0]-res.ini.disp[0], P.bas[1]-res.ini.disp[1]];
+  return { p, res, calm, P, tracks };
+}
+
+/* ===================== Mapa ===================== */
+const S = store.get("settings", {});
+if (S.f && !S.unitsFt && S.f.hRad) S.f.hRad = String(Math.round(+S.f.hRad/FT/10)*10);
+let target = L.latLng(S.lat ?? -31.4201, S.lon ?? -64.1888);
+let holdC = S.hLat!=null ? L.latLng(S.hLat, S.hLon) : null;
+const map = L.map("map").setView(target, 16);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom:20, maxNativeZoom:19, attribution:"Imágenes © Esri, Maxar, Earthstar Geographics" }).addTo(map);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom:20, maxNativeZoom:19, opacity:0.8 }).addTo(map);
+L.control.scale({ metric:true, imperial:true }).addTo(map);
+const layer = L.layerGroup().addTo(map);
+const gpsLayer = L.layerGroup().addTo(map);
+
+const tIcon = L.divIcon({ className:"", html:'<svg width="30" height="30" viewBox="-15 -15 30 30"><circle r="12" fill="none" stroke="#fff" stroke-width="3"/><circle r="12" fill="none" stroke="#d6453d" stroke-width="1.5"/><circle r="5" fill="#d6453d" stroke="#fff" stroke-width="1.5"/></svg>', iconSize:[30,30], iconAnchor:[15,15] });
+const hIcon = L.divIcon({ className:"", html:'<svg width="22" height="22" viewBox="-11 -11 22 22"><rect x="-7" y="-7" width="14" height="14" fill="#7a4fd1" stroke="#fff" stroke-width="2" transform="rotate(45)"/></svg>', iconSize:[22,22], iconAnchor:[11,11] });
+const tMarker = L.marker(target, { draggable:true, icon:tIcon, zIndexOffset:1000 }).addTo(map).bindTooltip("Objetivo");
+const hMarker = L.marker(target, { draggable:true, icon:hIcon, zIndexOffset:900 }).bindTooltip("Zona de espera");
+tMarker.on("drag", e=>{ target = e.target.getLatLng(); syncTargetInputs(); compute(); });
+hMarker.on("drag", e=>{ holdC = e.target.getLatLng(); $("hMode").value = "manual"; compute(); });
+
+const toLLfrom = (o, en) => L.latLng(o.lat + en[1]/111320, o.lng + en[0]/(111320*Math.cos(rad(o.lat))));
+const toENfrom = (o, ll) => [ (ll.lng-o.lng)*111320*Math.cos(rad(o.lat)), (ll.lat-o.lat)*111320 ];
+const toLL = en => toLLfrom(target, en), toEN = ll => toENfrom(target, ll);
+function syncTargetInputs(){ $("tLat").value = target.lat.toFixed(6); $("tLon").value = target.lng.toFixed(6); }
+
+let pickMode = null;
+function setPick(m, txt){ pickMode = m; $("hint").style.display = m ? "block" : "none";
+  $("hint").textContent = txt ? txt : m==="t" ? "Hacé clic en el mapa para ubicar el objetivo" : m==="f" ? "Hacé clic en el punto desde donde querés llegar en final" : "Hacé clic en el mapa para ubicar el centro de la zona de espera"; }
+map.on("click", e=>{
+  if (pickMode==="man"){ manualClick(e.latlng); return; }
+  if (pickMode==="poly"){ obsDraft.push([e.latlng.lat, e.latlng.lng]); drawObsDraft(); return; }
+  if (pickMode==="draw") return;
+  if (pickMode==="obsPt"){ OBS.push({ id:"o"+Date.now(), kind:"point", lat:+e.latlng.lat.toFixed(7), lon:+e.latlng.lng.toFixed(7), h:40, w:33, type:"veg", name:`Árbol ${OBS.length+1}` });
+    saveObs(); renderObsList(); setPick(null); compute(); return; }
+  if (pickMode==="t"){ const d = holdC ? toEN(holdC) : null; target = e.latlng; tMarker.setLatLng(target); syncTargetInputs(); if(d) holdC = toLL(d); }
+  else if (pickMode==="h"){ holdC = e.latlng; $("hOn").value="1"; $("hMode").value = "manual"; }
+  else if (pickMode==="f"){ const d = toEN(e.latlng); $("finHdg").value = Math.round(norm360(hdgOf([-d[0], -d[1]]))); $("finMode").value = "click"; }
+  else return;
+  setPick(null); compute();
+});
+function arrowHead(a, b, color){
+  const A = map.latLngToLayerPoint(a), B = map.latLngToLayerPoint(b);
+  const ang = Math.atan2(B.y-A.y, B.x-A.x), s = 11;
+  const p1 = map.layerPointToLatLng(L.point(B.x - s*Math.cos(ang-0.45), B.y - s*Math.sin(ang-0.45)));
+  const p2 = map.layerPointToLatLng(L.point(B.x - s*Math.cos(ang+0.45), B.y - s*Math.sin(ang+0.45)));
+  return L.polygon([b,p1,p2], { color, fillColor:color, fillOpacity:1, weight:1 });
+}
+function label(ll, html, cls=""){ return L.marker(ll, { icon:L.divIcon({ className:"", html:`<div class="lbl ${cls}">${html}</div>`, iconSize:null }), interactive:false }); }
+
+/* ===================== Obstáculos y estelas ===================== */
+let OBS = store.get("obstacles", []);
+let obsDraft = null;
+const saveObs = ()=>store.set("obstacles", OBS);
+const obsLayer = L.layerGroup().addTo(map);
+function wakeCfg(){ return { factor:+$("wkFactor").value||15, angle:+$("wkAngle").value||10, hmul:+$("wkHmul").value||2 }; }
+/* Estela de un obstáculo en metros E/N relativos a 'origin'.
+   Zona de rotor ≈ 3 H; estela = factor·H; se ensancha con la apertura lateral; afecta hasta hmul·H de altura. */
+function wakeModel(ob, w, cfg, origin){
+  if (!(w && w.spd > 0.3) || !(+ob.h > 0)) return null;
+  const to = windVec(w), mag = Math.hypot(to[0], to[1]), u = [to[0]/mag, to[1]/mag], n = [u[1], -u[0]];
+  let verts;
+  if (ob.kind === "poly") verts = ob.pts.map(p=>toENfrom(origin, L.latLng(p[0],p[1])));
+  else { const c = toENfrom(origin, L.latLng(ob.lat, ob.lon)), r = (+ob.w||33)*FT/2; verts = Array.from({length:12},(_,k)=>[c[0]+r*Math.cos(k*Math.PI/6), c[1]+r*Math.sin(k*Math.PI/6)]); }
+  const us = verts.map(v=>dot(v,u)), ns = verts.map(v=>dot(v,n));
+  const umin = Math.min(...us), umax = Math.max(...us), nmin = Math.min(...ns), nmax = Math.max(...ns);
+  const H = (+ob.h)*FT, Lw = cfg.factor*H, Lr = Math.min(3*H, Lw), t = Math.tan(rad(cfg.angle));
+  const P = (a,b)=>[a*u[0]+b*n[0], a*u[1]+b*n[1]];
+  const poly = Lx => [P(umin,nmin), P(umax,nmin), P(umax+Lx, nmin-Lx*t), P(umax+Lx, nmax+Lx*t), P(umax,nmax), P(umin,nmax)];
+  const topFt = cfg.hmul*(+ob.h);
+  return { wake: poly(Lw), rotor: poly(Lr), topFt, Lw, Lr,
+    test(p, altFt){ const pu = dot(p,u), pn = dot(p,n); if (pu < umin || pu > umax+Lw) return 0; const s = Math.max(0, pu-umax)*t;
+      if (pn < nmin-s || pn > nmax+s || altFt > topFt) return 0; return pu <= umax+Lr ? 2 : 1; } };
+}
+function drawObstacles(grp, obsList, w, cfg, origin){
+  const toL = en => toLLfrom(origin, en);
+  for (const ob of obsList){
+    const wm = wakeModel(ob, w, cfg, origin);
+    if (wm){ L.polygon(wm.wake.map(toL), { color:"#ff8c00", weight:1, fillColor:"#ff8c00", fillOpacity:.16, interactive:false }).addTo(grp);
+             L.polygon(wm.rotor.map(toL), { color:"#e03a00", weight:1, fillColor:"#e03a00", fillOpacity:.26, interactive:false }).addTo(grp); }
+    let ref;
+    if (ob.kind === "poly"){ L.polygon(ob.pts, { color:"#5a2d00", weight:2, fillColor:"#5a2d00", fillOpacity:.6, interactive:false }).addTo(grp); ref = L.latLng(ob.pts[0][0], ob.pts[0][1]); }
+    else { ref = L.latLng(ob.lat, ob.lon); L.circle(ref, { radius:(+ob.w||33)*FT/2, color:"#2f5d1e", weight:2, fillColor:"#2f5d1e", fillOpacity:.6, interactive:false }).addTo(grp); }
+    label(ref, `${esc(ob.name||"Obstáculo")} · ${fmm(+ob.h)}`).addTo(grp);
+  }
+}
+/* Recorre cada pierna (con su altura interpolada) y detecta los tramos dentro de una estela */
+function checkWakes(obsList, w, cfg, origin, P, alts){
+  const out = [];
+  const legs = [["Inicial",P.ini,P.bas,alts.ini],["Básica",P.bas,P.fin,alts.bas],["Final",P.fin,[0,0],alts.fin]];
+  for (const ob of obsList){
+    const wm = wakeModel(ob, w, cfg, origin); if (!wm) continue;
+    for (const [name,a,b,al] of legs){
+      let lo=Infinity, hi=-Infinity, rotor=false;
+      for (let i=0;i<=80;i++){ const f=i/80, p=[a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f], h = al[0]+(al[1]-al[0])*f;
+        const r = wm.test(p, h); if (r){ lo=Math.min(lo,h); hi=Math.max(hi,h); if (r===2) rotor=true; } }
+      if (isFinite(lo)) out.push({ ob, leg:name, lo, hi, rotor });
+    }
+    const rt = wm.test([0,0], 0); if (rt) out.push({ ob, leg:"Objetivo", lo:0, hi:0, rotor: rt===2, target:true });
+  }
+  return out;
+}
+function renderObsList(){
+  $("obsList").innerHTML = OBS.length ? `<tr><th>Nombre</th><th>Tipo</th><th>Altura ft</th><th>(m)</th><th>Ancho ft</th><th></th></tr>` + OBS.map((o,i)=>`<tr>
+    <td><input type="text" data-i="${i}" data-k="name" value="${esc(o.name||"")}"></td>
+    <td><select data-i="${i}" data-k="type"><option value="build"${o.type==="build"?" selected":""}>Construcción</option><option value="veg"${o.type==="veg"?" selected":""}>Vegetación</option><option value="other"${o.type==="other"?" selected":""}>Otro</option></select></td>
+    <td><input type="number" data-i="${i}" data-k="h" value="${o.h??""}" style="width:64px"></td>
+    <td><input type="number" data-i="${i}" data-k="hm" value="${o.h!==""&&o.h!=null?+(o.h*FT).toFixed(1):""}" style="width:58px"></td>
+    <td>${o.kind==="poly" ? "contorno" : `<input type="number" data-i="${i}" data-k="w" value="${o.w??33}" style="width:58px">`}</td>
+    <td><button data-del="${i}" class="danger" title="Eliminar">✕</button></td></tr>`).join("")
+    : `<tr><td class="note">Sin obstáculos cargados.</td></tr>`;
+  $("obsList").querySelectorAll("input,select").forEach(el=>el.addEventListener(el.tagName==="SELECT"?"change":"input", ()=>{
+    const o = OBS[+el.dataset.i], k = el.dataset.k, v = el.value, row = el.closest("tr");
+    if (k==="hm"){ o.h = v===""? "" : Math.round(+v/FT); row.querySelector('[data-k="h"]').value = o.h; }
+    else if (k==="h"){ o.h = v===""? "" : +v; row.querySelector('[data-k="hm"]').value = v===""? "" : +(v*FT).toFixed(1); }
+    else if (k==="w") o.w = +v; else o[k] = v;
+    saveObs(); compute(); }));
+  $("obsList").querySelectorAll("button[data-del]").forEach(b=>b.onclick=()=>{ if (!confirm("¿Eliminar este obstáculo?")) return; OBS.splice(+b.dataset.del,1); saveObs(); renderObsList(); compute(); });
+}
+function drawObsDraft(){ obsLayer.clearLayers(); if (obsDraft && obsDraft.length){ L.polyline(obsDraft, { color:"#5a2d00", weight:2, dashArray:"4 4" }).addTo(obsLayer);
+  obsDraft.forEach(p=>L.circleMarker(p,{radius:4,color:"#fff",weight:1,fillColor:"#5a2d00",fillOpacity:1}).addTo(obsLayer)); } }
+function endPolyMode(){ obsDraft = null; drawObsDraft(); setPick(null); $("obsFinish").style.display = $("obsCancel").style.display = "none"; }
+$("obsPoint").onclick = ()=>setPick("obsPt", "Hacé clic en el árbol o poste (después ajustá su altura en la lista)");
+$("obsPoly").onclick = ()=>{ obsDraft = []; drawObsDraft(); setPick("poly", "Hacé clic en cada vértice del contorno y después en “Terminar contorno”"); $("obsFinish").style.display = $("obsCancel").style.display = ""; };
+$("obsFinish").onclick = ()=>{ if (obsDraft && obsDraft.length>=3){ OBS.push({ id:"o"+Date.now(), kind:"poly", pts:obsDraft.map(p=>[+p[0].toFixed(7), +p[1].toFixed(7)]), h:30, type:"build", name:`Construcción ${OBS.length+1}` }); saveObs(); }
+  endPolyMode(); renderObsList(); compute(); };
+$("obsCancel").onclick = endPolyMode;
+["wkFactor","obsOn"].forEach(id=>$(id).addEventListener("change", ()=>compute()));
+["wkAngle","wkHmul"].forEach(id=>$(id).addEventListener("input", ()=>compute()));
+
+/* ===================== Circuito personalizado (arrastrar puntos) =====================
+   El objetivo queda fijo. El usuario define la posición del punto de final, la del punto de básica
+   y la dirección de la inicial. Las alturas de los puntos se obtienen hacia atrás con planeo pleno:
+   h(final) = d_final/Vsuelo·Vz + pérdida por giro; h(básica) = h(final) + d_básica/Vsuelo·Vz + pérdida.
+   La altura de entrada (inicial) se mantiene: la inicial se alarga o acorta con la altura que sobra. */
+let CUSTOM = S.custom || null;          // { fin:[E,N], bas:[E,N], iniDir:° }
+let CUSTOM_ALTS = null;
+function isCustom(){ return $("patMode").value === "custom" && !!CUSTOM; }
+function computeCustom(c, o){
+  const p = perf(c), Lt = Math.max(0, +$("turnLoss").value||0), hI = +$("hIni").value;
+  const F = CUSTOM.fin, B = CUSTOM.bas, res = {}, calm = {}, notes = [];
+  const leg = (key, from, to) => { const d = [to[0]-from[0], to[1]-from[1]], dist = Math.hypot(d[0], d[1]);
+    const tr = dist > 0.5 ? hdgOf(d) : (key==="fin" ? norm360(wind.fin.dir) : hdgOf([F[0]-0, F[1]-0]));
+    const s1 = solveLeg(tr, windVec(wind[key]), p.va, 1, "crab"), gs = s1.feasible ? s1.along : NaN;
+    const t = dist <= 0.5 ? 0 : (gs > 0 ? dist/gs : NaN);
+    return { ...s1, track:tr, t, dist, disp:d, needFt: (isFinite(t) ? t*p.vz/FT : NaN) }; };
+  res.fin = leg("fin", F, [0,0]); res.bas = leg("bas", B, F);
+  const hF = res.fin.needFt + Lt, hB = hF + res.bas.needFt + Lt;
+  // inicial: la altura que queda entre la entrada y el punto de básica
+  const rem = hI - hB, tIni = Math.max(0, rem)*FT/p.vz;
+  const si = solveLeg(norm360(CUSTOM.iniDir), windVec(wind.ini), p.va, tIni, "crab");
+  res.ini = { ...si, needFt: Math.max(0, rem) };
+  if (!isFinite(hF) || !isFinite(hB)) notes.push("Con este viento el velamen no puede volar alguna pierna en la dirección dibujada (el viento supera su velocidad propia).");
+  else if (rem < 0) notes.push(`El punto de básica requiere ${fmm(hB)} de altura: más que la entrada a ${fmm(hI)}. Acercá la básica o la final al objetivo, o subí la altura de entrada.`);
+  for (const l of LEGS) calm[l.key] = p.va*(res[l.key].t||0);
+  const P = { tgt:[0,0], fin:F, bas:B, ini:[B[0]-res.ini.disp[0], B[1]-res.ini.disp[1]] };
+  CUSTOM_ALTS = { ini:[hI, Math.round(hB)], bas:[Math.round(hB), Math.round(hF)], fin:[Math.round(hF), 0] };
+  return { p, res, calm, P, tracks:{ fin:res.fin.track, bas:res.bas.track, ini:norm360(CUSTOM.iniDir) }, custom:true, notes };
+}
+function customFromLast(){ CUSTOM = { fin:[...last.P.fin], bas:[...last.P.bas], iniDir:last.tracks.ini }; $("patMode").value = "custom"; }
+
+/* Marcadores arrastrables de los puntos del circuito (persisten fuera de la capa que se redibuja) */
+const PT = matchMedia("(pointer: coarse)").matches ? 28 : 18;
+const ptIcon = col => L.divIcon({ className:"", html:`<div style="width:${PT}px;height:${PT}px;border-radius:50%;background:${col};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:grab"></div>`, iconSize:[PT,PT], iconAnchor:[PT/2,PT/2] });
+const dragMk = {}; let dragging = null, rafPending = false;
+function scheduleCompute(){ if (rafPending) return; rafPending = true; requestAnimationFrame(()=>{ rafPending = false; compute(); }); }
+for (const l of LEGS){
+  const m = L.marker([0,0], { draggable:true, icon:ptIcon(l.hex), zIndexOffset:800, title:"Arrastrá para modificar el circuito" }).addTo(map);
+  m.on("dragstart", ()=>{ dragging = l.key; if (!isCustom()) customFromLast(); });
+  m.on("drag", e=>{ const q = toEN(e.target.getLatLng());
+    if (l.key==="fin"){ const dv = [CUSTOM.bas[0]-CUSTOM.fin[0], CUSTOM.bas[1]-CUSTOM.fin[1]]; CUSTOM.fin = q; CUSTOM.bas = [q[0]+dv[0], q[1]+dv[1]]; }
+    else if (l.key==="bas") CUSTOM.bas = q;
+    else { const d = [CUSTOM.bas[0]-q[0], CUSTOM.bas[1]-q[1]]; if (Math.hypot(d[0],d[1]) > 1) CUSTOM.iniDir = hdgOf(d); }
+    scheduleCompute(); });
+  m.on("dragend", ()=>{ dragging = null; compute(); });
+  dragMk[l.key] = m;
+}
+
+/* Etiquetas que se pueden tocar para editar el valor en el mismo mapa */
+function dualEditor(title, ftVal, onSet, help){
+  const box = document.createElement("div"); box.style.minWidth = "190px";
+  box.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${title}</div><div class="dual"><div class="u"><input type="number" step="any"><span>ft</span></div><div class="u m"><input type="number" step="any"><span>m</span></div></div>${help?`<div class="note" style="margin-top:4px">${help}</div>`:""}`;
+  const [fi, mi] = box.querySelectorAll("input"); fi.value = Math.round(ftVal); mi.value = +(ftVal*FT).toFixed(1);
+  fi.addEventListener("input", ()=>{ mi.value = fi.value===""?"":+(fi.value*FT).toFixed(1); });
+  mi.addEventListener("input", ()=>{ fi.value = mi.value===""?"":Math.round(mi.value/FT); });
+  const apply = ()=>{ if (fi.value!=="" && isFinite(+fi.value)) onSet(+fi.value); };
+  [fi, mi].forEach(x=>{ x.addEventListener("change", apply); x.addEventListener("keydown", e=>{ if (e.key==="Enter"){ apply(); map.closePopup(); } }); });
+  return box;
+}
+function openEditor(ll, el){ L.popup({ closeButton:true, autoPan:true }).setLatLng(ll).setContent(el).openOn(map); setTimeout(()=>el.querySelector("input")?.focus(), 50); }
+function editLabel(ll, html, onClick, side){
+  const tf = side==="left" ? "transform:translate(calc(-100% - 14px),-50%);" : side==="right" ? "transform:translate(14px,-50%);" : "";
+  const m = L.marker(ll, { icon:L.divIcon({ className:"", html:`<div class="lbl" style="cursor:pointer;display:inline-block;${tf}" title="Tocá para editar">${html} ✎</div>`, iconSize:null }) });
+  m.on("click", e=>{ L.DomEvent.stopPropagation(e); onClick(); }); return m; }
+function pointEditor(k){
+  const a = legAlts(), ll = toLL(last.P[k]), names = { ini:"Inicio de inicial", bas:"Inicio de básica", fin:"Inicio de final" };
+  if (!isCustom()){
+    const id = { ini:"hIni", bas:"hBas", fin:"hFin" }[k];
+    openEditor(ll, dualEditor(`${names[k]}: altura`, a[k][0], v=>{ $(id).value = v; renderWindRows(); compute(); }, "Las distancias se recalculan con el viento y el velamen. Para cambiar la forma, arrastrá el punto."));
+  } else if (k==="ini"){
+    openEditor(ll, dualEditor("Altura de entrada al circuito", a.ini[0], v=>{ $("hIni").value = v; compute(); }, "La inicial se alarga o se acorta para llegar al punto de básica."));
+  } else {
+    openEditor(ll, dualEditor(`${names[k]}: altura`, a[k][0], v=>{ setCustomAlt(k, v); compute(); }, "El punto se mueve sobre la misma dirección hasta la distancia que corresponde a esa altura."));
+  }
+}
+/* Mueve el punto de final o de básica sobre su dirección para que su altura sea 'hFt' */
+function setCustomAlt(k, hFt){
+  const p = perf(current), Lt = Math.max(0, +$("turnLoss").value||0), a = legAlts();
+  if (k==="fin"){ const r = last.res.fin, gs = r.along; if (!(gs>0)) return;
+    const d = Math.max(0, hFt - Lt)*FT/p.vz*gs, u = unitFromHdg(r.track), dv = [CUSTOM.bas[0]-CUSTOM.fin[0], CUSTOM.bas[1]-CUSTOM.fin[1]];
+    CUSTOM.fin = [-u[0]*d, -u[1]*d]; CUSTOM.bas = [CUSTOM.fin[0]+dv[0], CUSTOM.fin[1]+dv[1]]; }
+  else { const r = last.res.bas, gs = r.along; if (!(gs>0)) return;
+    const d = Math.max(0, hFt - a.fin[0] - Lt)*FT/p.vz*gs, u = unitFromHdg(r.track);
+    CUSTOM.bas = [CUSTOM.fin[0]-u[0]*d, CUSTOM.fin[1]-u[1]*d]; }
+}
+function legPopup(k){
+  const x = last.res[k], a = legAlts(), l = LEGS.find(q=>q.key===k), mid = toLL([(last.P[k][0]+(k==="ini"?last.P.bas[0]:k==="bas"?last.P.fin[0]:0))/2, (last.P[k][1]+(k==="ini"?last.P.bas[1]:k==="bas"?last.P.fin[1]:0))/2]);
+  const el = document.createElement("div"); el.innerHTML = `<b style="color:${l.hex}">${l.name}</b><br>${fmm(a[k][0])} → ${fmm(a[k][1])}<br>Sobre el suelo: <b>${fmm(x.dist/FT)}</b><br>Rumbo de proa ${fmt(x.heading)}° · trayectoria ${fmt(x.track)}°<br>V suelo ${fmt(x.gs*3.6,1)} km/h · ${fmt(x.t,1)} s<div class="note">Arrastrá los puntos para cambiar la forma.</div>`;
+  L.popup().setLatLng(mid).setContent(el).openOn(map);
+}
+$("patMode").addEventListener("change", ()=>{ if ($("patMode").value==="custom" && !CUSTOM) customFromLast(); compute(); });
+$("patReset").onclick = ()=>{ $("patMode").value = "std"; compute(); };
+
+/* ===================== Cálculo principal ===================== */
+let last = null;
+let track = null;      // { name, pts:[{t,lat,lon,h,vN,vE,vD}], t0 }
+let analysis = null;
+function opts(){ return { side:$("turnSide").value, finMode:$("finMode").value, finHdg:+$("finHdg").value, baseMode:$("baseMode").value, rwy:$("rwy").value, decl:+$("decl").value }; }
+function saveSettings(){
+  const ids = ["patMode","hIni","hBas","hFin","turnLoss","turnSide","finMode","finHdg","rwy","decl","baseMode","hRad","hOn","hMode","hLeave","hThr","rFin","rBas","rIni","rOn","wkFactor","wkAngle","wkHmul","obsOn","wUnit","wMode","wAlpha","fitMax","fitMin","fitTurn"];
+  const s = { custom:CUSTOM, unitsFt:true, lat:target.lat, lon:target.lng, hLat:holdC?.lat ?? null, hLon:holdC?.lng ?? null, f:{} };
+  ids.forEach(id=>s.f[id]=$(id).value);
+  store.set("settings", s); store.set("wind", wind); saveLib();
+}
+function loadSettings(){ if (S.f) Object.entries(S.f).forEach(([id,v])=>{ if ($(id)) $(id).value = v; }); }
+
+function compute(){
+  readCanopyForm();
+  const r = computePattern(current, opts()); last = r;
+  const { p, res, P } = r;
+  const alts = legAlts();
+  layer.clearLayers();
+  const pts = { ini:toLL(P.ini), bas:toLL(P.bas), fin:toLL(P.fin), tgt:target };
+  [["ini", pts.ini, pts.bas], ["bas", pts.bas, pts.fin], ["fin", pts.fin, pts.tgt]].forEach(([k,a,b])=>{
+    const col = LEGS.find(l=>l.key===k).hex;
+    L.polyline([a,b], { color:"#fff", weight:7, opacity:.9 }).addTo(layer);
+    L.polyline([a,b], { color:col, weight:5 }).on("click", e=>{ L.DomEvent.stopPropagation(e); legPopup(k); }).addTo(layer);
+    arrowHead(a,b,col).addTo(layer);
+    const mid = L.latLng((a.lat+b.lat)/2, (a.lng+b.lng)/2), en = toEN(mid), hu = unitFromHdg(res[k].heading);
+    const L0 = Math.max(25, Math.min(80, res[k].dist*0.25));
+    L.polyline([mid, toLL([en[0]+hu[0]*L0, en[1]+hu[1]*L0])], { color:"#fff", weight:2, dashArray:"4 3" }).addTo(layer);
+  });
+  [["ini", alts.ini[0]], ["bas", alts.bas[0]], ["fin", alts.fin[0]]].forEach(([k,h])=>{
+    const mk = dragMk[k]; if (!viewing && !map.hasLayer(mk)) mk.addTo(map); if (dragging !== k) mk.setLatLng(pts[k]);
+    const basLeft = P.bas[0] <= P.fin[0], side = k==="bas" ? (basLeft?"left":"right") : k==="fin" ? (basLeft?"right":"left") : (P.ini[0] <= P.bas[0] ? "left" : "right");
+    editLabel(pts[k], fmm(h), ()=>pointEditor(k), side).addTo(layer);
+  });
+  if (r.custom) $("patInfo").innerHTML = `Circuito personalizado: final ${fmm(res.fin.dist/FT)}, básica ${fmm(res.bas.dist/FT)}, inicial ${fmm(res.ini.dist/FT)}; puntos a ${fmm(alts.ini[0])}, ${fmm(alts.bas[0])} y ${fmm(alts.fin[0])}.`;
+  else $("patInfo").textContent = "";
+  // zona de espera
+  let hold = null;
+  const R = Math.max(0, +$("hRad").value||0)*FT, hLeave = +$("hLeave").value||alts.ini[0];
+  if ($("hOn").value==="1" && $("hMode").value==="auto"){
+    // dirección desde el punto de inicial hacia el centro de la zona
+    const Wi = wind.ini, strong = Wi.spd*3.6 >= (+$("hThr").value||0);
+    const dirU = strong ? unitFromHdg(Wi.dir) : (()=>{ const ub = unitFromHdg(r.tracks.bas); return [-ub[0], -ub[1]]; })();
+    // tránsito borde → punto de inicial: tiempo = (hLeave − hInicial)/Vz; distancia = V suelo · t
+    const tT = Math.max(0, (hLeave - alts.ini[0])*FT) / p.vz;
+    const sT = solveLeg(hdgOf([-dirU[0], -dirU[1]]), windVec(Wi), p.va, 1, "crab");
+    const D = (sT.feasible && sT.along>0) ? sT.along*tT : 0;
+    holdC = toLL([P.ini[0] + dirU[0]*(D+R), P.ini[1] + dirU[1]*(D+R)]);
+    hold = { rule: strong ? `a barlovento (viento ${fmt(Wi.spd*3.6,0)} km/h ≥ ${$("hThr").value} km/h)` : `al costado de la inicial (viento ${fmt(Wi.spd*3.6,0)} km/h < ${$("hThr").value} km/h)` };
+  }
+  if ($("hOn").value==="1" && holdC){
+    if (!map.hasLayer(hMarker)) hMarker.addTo(map);
+    hMarker.setLatLng(holdC);
+    L.circle(holdC, { radius:R, color:"#7a4fd1", weight:2, fillOpacity:.14, dashArray:"6 4" }).addTo(layer);
+    const hEN = toEN(holdC), d = [P.ini[0]-hEN[0], P.ini[1]-hEN[1]], dc = Math.hypot(d[0], d[1]);
+    const dist = Math.max(0, dc - R), uE = dc>0 ? [d[0]/dc, d[1]/dc] : [0,0];
+    const edge = toLL([hEN[0]+uE[0]*Math.min(R,dc), hEN[1]+uE[1]*Math.min(R,dc)]);
+    const s1 = solveLeg(hdgOf(d), windVec(wind.ini), p.va, 1, "crab");
+    const gsA = s1.feasible ? s1.along : NaN, t = dist<=0 ? 0 : (gsA>0 ? dist/gsA : NaN);
+    hold = { ...(hold||{}), dist, track:hdgOf(d), heading:s1.heading, gs:gsA, t, leaveFt: alts.ini[0] + (isFinite(t)? p.vz*t/FT : NaN), feasible: dist<=0 || (s1.feasible && gsA>0) };
+    if (dist > 1){ L.polyline([edge, pts.ini], { color:"#7a4fd1", weight:3, dashArray:"8 6" }).addTo(layer); arrowHead(edge, pts.ini, "#7a4fd1").addTo(layer);
+      L.circleMarker(edge, { radius:4, color:"#fff", weight:2, fillColor:"#7a4fd1", fillOpacity:1 }).addTo(layer); }
+    editLabel(toLL([hEN[0], hEN[1]+R]), `Zona de espera · radio ${fmm(R/FT)}<br>Salir del borde a ${fmm(hold.leaveFt)}`, ()=>{
+      const box = document.createElement("div");
+      box.append(dualEditor("Radio de la zona de espera", +$("hRad").value, v=>{ $("hRad").value = v; compute(); }),
+                 dualEditor("Altura para salir de la zona", +$("hLeave").value, v=>{ $("hLeave").value = v; $("hMode").value = "auto"; compute(); }, "Con ubicación automática la zona se reubica para cumplir esta altura."));
+      box.children[1].style.marginTop = "8px"; openEditor(toLL([hEN[0], hEN[1]+R]), box); }).addTo(layer);
+  } else if (map.hasLayer(hMarker)) map.removeLayer(hMarker);
+  // flecha de viento
+  const wu = unitFromHdg(wind.fin.dir+180), wl = 120;
+  const w0 = toLL([-wu[0]*wl - 60*wu[1], -wu[1]*wl + 60*wu[0]]), w1 = toLL([-60*wu[1], 60*wu[0]]);
+  L.polyline([w0,w1], { color:"#fff", weight:3, opacity:.85 }).addTo(layer); arrowHead(w0,w1,"#ffffff").addTo(layer);
+
+  // circuito estándar
+  const ref = { fin:+$("rFin").value*FT, bas:+$("rBas").value*FT, ini:+$("rIni").value*FT };
+  if ($("rOn").value==="1"){
+    const uf = unitFromHdg(r.tracks.fin), ub = unitFromHdg(r.tracks.bas), ui = unitFromHdg(r.tracks.ini);
+    const Rf = [-uf[0]*ref.fin, -uf[1]*ref.fin], Rb = [Rf[0]-ub[0]*ref.bas, Rf[1]-ub[1]*ref.bas], Ri = [Rb[0]-ui[0]*ref.ini, Rb[1]-ui[1]*ref.ini];
+    L.polyline([toLL(Ri), toLL(Rb), toLL(Rf), target], { color:"#ffffff", weight:2.5, dashArray:"2 6", opacity:.95 }).addTo(layer);
+    [Ri,Rb,Rf].forEach(q=>L.circleMarker(toLL(q), { radius:4, color:"#fff", weight:2, fillColor:"#1d1d1f", fillOpacity:1 }).addTo(layer));
+  }
+
+  // alertas
+  const A = [];
+  if (!res.bas.feasible || !res.fin.feasible || !res.ini.feasible) A.push(`<div class="err">El viento transversal supera la velocidad propia del velamen en alguna pierna: no es posible mantener la trayectoria.</div>`);
+  if (res.fin.along <= 0) A.push(`<div class="err">Viento en final ≥ velocidad propia: el velamen <b>retrocede</b> respecto del terreno (${fmt(res.fin.along*3.6,1)} km/h).</div>`);
+  else if (res.fin.along < 0.25*p.va) A.push(`<div class="warn">Velocidad sobre el terreno en final muy baja (${fmt(res.fin.along*3.6,1)} km/h): penetración mínima, alta sensibilidad a ráfagas.</div>`);
+  if (current.wlMax && p.wl > current.wlMax) A.push(`<div class="warn">Carga alar ${fmt(p.wl,2)} lb/ft² supera el máximo cargado (${fmt(current.wlMax,2)}).</div>`);
+  if (alts.ini[0] <= alts.bas[0] || alts.bas[0] <= alts.fin[0] || alts.fin[0] <= 0) A.push(`<div class="err">Las alturas deben ser decrecientes: inicial &gt; básica &gt; final &gt; 0 ft (0 m).</div>`);
+  if (effDhFt("bas")<=0 || effDhFt("fin")<=0) A.push(`<div class="err">La pérdida por giro es mayor que la altura disponible en una pierna.</div>`);
+  // componentes del viento en final
+  { const u = unitFromHdg(r.tracks.fin), n = [u[1], -u[0]], W = windVec(wind.fin);
+    const tail = dot(W,u), cross = dot(W,n), gs = res.fin.along, va = p.va;
+    const into = va - Math.hypot(W[0],W[1]);
+    const eCalm = (gs/va)**2, eInto = into>0 ? (gs/into)**2 : NaN;
+    const off = Math.abs(((r.tracks.fin - norm360(wind.fin.dir) + 540) % 360) - 180);
+    $("finComp").innerHTML = `<table><tr><th>Final: rumbo ${fmt(r.tracks.fin)}° (${fmt(off)}° respecto del viento)</th><th></th></tr>
+      <tr><td>${tail>0.05?"Viento de cola":"Viento de frente"}</td><td>${fmt(Math.abs(tail)*3.6,1)} km/h</td></tr>
+      <tr><td>Viento cruzado (${cross>0.05?"desde la izquierda":cross<-0.05?"desde la derecha":"nulo"})</td><td>${fmt(Math.abs(cross)*3.6,1)} km/h · corrección ${fmt(Math.abs(res.fin.crab))}°</td></tr>
+      <tr><td>Velocidad sobre el suelo en final</td><td><b>${fmt(gs*3.6,1)} km/h</b></td></tr>
+      <tr><td>Energía cinética horizontal al tocar (vs. calma / vs. contra el viento)</td><td>×${fmt(eCalm,2)} / ${isFinite(eInto)?"×"+fmt(eInto,2):"—"}</td></tr></table>
+      <p class="note">La energía cinética que hay que disipar en el aterrizaje crece con el cuadrado de la velocidad sobre el suelo (E = ½·m·v²): con viento de cola la carrera de frenado y la exigencia sobre la técnica aumentan rápidamente.</p>`;
+    if (tail > 0.5) A.push(`<div class="warn">Aterrizaje con viento de cola de ${fmt(tail*3.6,1)} km/h: velocidad sobre el suelo ${fmt(gs*3.6,1)} km/h (×${fmt(eCalm,2)} de energía respecto de calma). Consultá con tu instructor antes de planificarlo.</div>`);
+    if (Math.abs(cross) > 0.4*va) A.push(`<div class="warn">Viento cruzado en final de ${fmt(Math.abs(cross)*3.6,1)} km/h (${fmt(100*Math.abs(cross)/va)} % de Va): corrección de ${fmt(Math.abs(res.fin.crab))}° y deriva lateral al tocar.</div>`);
+  }
+  (r.notes||[]).forEach(t=>A.push(`<div class="err">${t}</div>`));
+  // obstáculos: estelas y cruces con el circuito
+  last.hold = hold; last.R = R;
+  if ($("obsOn").value==="1" && OBS.length) drawObstacles(layer, OBS, wind.surface, wakeCfg(), target);
+  for (const c of checkWakes(OBS, wind.surface, wakeCfg(), target, P, alts)){
+    const nm = esc(c.ob.name||"obstáculo"), z = c.rotor ? "la zona de rotor" : "la estela turbulenta";
+    A.push(c.target ? `<div class="err">El objetivo queda dentro de ${z} de «${nm}» (${fmm(+c.ob.h)} de altura).</div>`
+      : `<div class="${c.rotor?"err":"warn"}">${c.leg}: atraviesa ${z} de «${nm}» entre ${fmm(c.hi)} y ${fmm(c.lo)}.</div>`);
+  }
+  $("rwyRow").style.opacity = ["runway","click","manual"].includes($("finMode").value) ? 1 : .55;
+  $("alerts").innerHTML = A.join("");
+
+  const totalT = res.ini.t+res.bas.t+res.fin.t;
+  $("kpi").innerHTML = `<div><b>${fmt(p.va*3.6,1)}</b><span>Va (km/h)</span></div><div><b>${fmt(p.vz,2)}</b><span>Vz (m/s)</span></div><div><b>${fmt(totalT,0)} s</b><span>Tiempo de circuito (tramos rectos)</span></div>`;
+  $("legTable").innerHTML = `<tr><th>Pierna</th><th>Δh ef.</th><th>t (s)</th><th>Viento (${unitLbl()})</th><th>V suelo</th><th>Rumbo/corr.</th><th>Aire</th><th>Suelo</th></tr>` +
+    LEGS.map(l=>{ const x = res[l.key], wv = wind[l.key];
+      return `<tr><td><span class="dot" style="background:${l.hex}"></span>${l.name}<br><span class="note">${fmt(alts[l.key][0])}→${fmt(alts[l.key][1])} ft<br>(${mOf(alts[l.key][0])}→${mOf(alts[l.key][1])})</span></td>
+      <td>${fmt(effDhFt(l.key))} ft<br><span class="note">(${mOf(effDhFt(l.key))})</span></td><td>${fmt(x.t,1)}</td><td>${fmt(Math.round(wv.dir))}° / ${fmt(wv.spd/unitF(),1)}</td><td>${fmt(x.gs*3.6,1)} km/h</td>
+      <td>${fmt(x.heading)}° / ${x.crab>=0?"+":""}${fmt(x.crab)}°</td><td>${fmt(p.va*x.t/FT)} ft<br><span class="note">(${fmt(p.va*x.t)} m)</span></td><td><b>${fmt(x.dist/FT)} ft</b><br><span class="note">(${fmt(x.dist)} m)</span></td></tr>`; }).join("");
+  $("refTable").innerHTML = `<tr><th>Pierna</th><th>Estándar</th><th>Calculado</th><th>Diferencia</th><th>d/Δh est.</th><th>d/Δh calc.</th></tr>` +
+    LEGS.map(l=>{ const dh = effDhFt(l.key), c = res[l.key].dist/FT, s = ref[l.key]/FT;
+      return `<tr><td><span class="dot" style="background:${l.hex}"></span>${l.name}</td><td>${fmt(s)} ft<br><span class="note">(${mOf(s)})</span></td><td>${fmt(c)} ft<br><span class="note">(${mOf(c)})</span></td><td>${c>=s?"+":""}${fmt(c-s)} ft<br><span class="note">(${c>=s?"+":""}${fmt((c-s)*FT)} m)</span></td><td>${fmt(s/dh,2)}</td><td>${fmt(c/dh,2)}</td></tr>`; }).join("");
+  $("holdTable").innerHTML = hold ? `<tr><th>Tránsito desde zona de espera</th><th></th></tr>
+    ${hold.rule?`<tr><td>Ubicación automática</td><td>${hold.rule}</td></tr>`:""}<tr><td>Radio de la zona</td><td>${fmm(R/FT)}</td></tr>
+    <tr><td>Distancia del borde al punto de inicial</td><td>${fmt(hold.dist/FT)} ft (${fmt(hold.dist)} m)</td></tr>
+    <tr><td>Trayectoria / rumbo de proa</td><td>${fmt(hold.track)}° / ${fmt(hold.heading)}°</td></tr>
+    <tr><td>Velocidad sobre el terreno</td><td>${hold.feasible ? fmt(hold.gs*3.6,1)+" km/h" : "no alcanzable"}</td></tr>
+    <tr><td>Tiempo de tránsito</td><td>${hold.feasible ? fmt(hold.t,0)+" s" : "—"}</td></tr>
+    <tr><td><b>Salir del borde de la zona a</b></td><td><b>${hold.feasible ? fmm(hold.leaveFt) : "—"}</b></td></tr>` : "";
+  drawCompass(r); updateMetricLabels();
+  if (track) renderGpsAnalysis(false);
+  saveSettings();
+}
+
+function drawCompass(r){
+  const W = wind.fin; let s = `<defs><marker id="ah" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#1d1d1f"/></marker></defs><circle r="52" fill="#f6f5f2" stroke="#ccc"/>`;
+  [["N",0],["E",90],["S",180],["O",270]].forEach(([t,a])=>{ const u=unitFromHdg(a); s+=`<text x="${u[0]*44}" y="${-u[1]*44+4}" text-anchor="middle" font-size="10" fill="#888">${t}</text>`; });
+  LEGS.forEach(l=>{ const u = unitFromHdg(r.tracks[l.key]); s+=`<line x1="0" y1="0" x2="${u[0]*34}" y2="${-u[1]*34}" stroke="${l.hex}" stroke-width="2"/>`; });
+  const u = unitFromHdg(W.dir+180);
+  s += `<line x1="${-u[0]*30}" y1="${u[1]*30}" x2="${u[0]*30}" y2="${-u[1]*30}" stroke="#1d1d1f" stroke-width="3" marker-end="url(#ah)"/>`;
+  s += `<text y="62" text-anchor="middle" font-size="10" fill="#444">Viento final: ${Math.round(W.dir)}° · ${fmt(W.spd/unitF(),1)} ${unitLbl()}</text>`;
+  $("compass").innerHTML = s;
+}
+
+/* ===================== Formulario del velamen ===================== */
+function fillCanopySelect(){
+  const groups = [["Mis modelos", LIB.filter(c=>c.user)], ...Object.entries(CATS).map(([k,v])=>[v.label, LIB.filter(c=>!c.user && (c.cat||"intermedio")===k)])];
+  const opt = groups.filter(g=>g[1].length).map(([t,l])=>`<optgroup label="${t}">${l.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
+  $("canopySel").innerHTML = opt; $("canopySel").value = current.id;
+  $("jCanopy").innerHTML = `<option value="">—</option>` + opt;
+}
+function loadCanopyForm(){
+  const c = current;
+  $("cName").value = c.name; $("cSize").value = c.size; $("cWeight").value = c.weight; $("cMode").value = c.mode;
+  $("cVaRef").value = c.vaRef ?? ""; $("cLD").value = c.ld ?? ""; $("cWLmax").value = c.wlMax ?? "";
+  const pp = perf(c);
+  $("cVa").value = c.va ?? +(pp.va*3.6).toFixed(1); $("cVz").value = c.vz ?? +pp.vz.toFixed(2);
+  $("sizeList").innerHTML = (c.sizes||[]).map(s=>`<option value="${s}">`).join("");
+  $("cMaker").value = c.maker||""; $("cCells").value = c.cells||""; $("cPlan").value = c.plan||""; $("cTrim").value = c.trim ?? ""; $("cSrc").value = c.src||"";
+  toggleModeFields();
+}
+function toggleModeFields(){ const d = $("cMode").value==="direct"; $("modelFields").style.display = d?"none":"grid"; $("directFields").style.display = d?"grid":"none"; }
+function readCanopyForm(){
+  const c = current;
+  c.name = $("cName").value || c.name; c.size = +$("cSize").value || c.size; c.weight = +$("cWeight").value || c.weight;
+  c.mode = $("cMode").value; c.vaRef = +$("cVaRef").value || c.vaRef; c.ld = +$("cLD").value || c.ld;
+  c.wlMax = +$("cWLmax").value || null; c.va = +$("cVa").value || c.va; c.vz = +$("cVz").value || c.vz;
+  c.maker = $("cMaker").value; c.cells = $("cCells").value; c.plan = $("cPlan").value; c.trim = $("cTrim").value; c.src = $("cSrc").value;
+  const p = perf(c);
+  $("cGamma").value = `${fmt(deg(Math.atan2(p.vz, p.va)),1)}° bajo la horizontal`;
+  $("cWL").value = fmt(p.wl, 2); $("cWLm").textContent = `(${fmt(p.wl*4.8824,1)} kg/m²)`;
+  $("canopyKpi").innerHTML = `<div><b>${fmt(p.va*3.6,1)}</b><span>Va km/h (${fmt(p.va/KT,1)} kt)</span></div><div><b>${fmt(p.vz,2)}</b><span>Vz m/s (${fmt(p.vz/FT*60)} ft/min)</span></div><div><b>${fmt(p.ld,2)} : 1</b><span>Fineza</span></div>`;
+  const o = $("canopySel").selectedOptions[0]; if (o && o.textContent!==c.name) o.textContent = c.name;
+}
+["cName","cSize","cWeight","cVaRef","cLD","cWLmax","cVa","cVz","cMaker","cTrim","cSrc"].forEach(id=>$(id).addEventListener("input", ()=>compute()));
+["cCells","cPlan"].forEach(id=>$(id).addEventListener("change", ()=>compute()));
+const MAKER_SITES = { "performance designs":"https://www.performancedesigns.com/", "nz aerosports":"https://www.nzaerosports.com/", "aerodyne":"https://www.flyaerodyne.com/", "fluid wings":"https://www.fluidwings.com/", "squirrel":"https://www.squirrel.ws/" };
+const canopyQuery = () => { const c = current; return `${c.maker||""} ${c.name.replace(/\s*\(.*?\)/g,"")}`.trim(); };
+$("cSearch").onclick = ()=>window.open(`https://www.google.com/search?q=${encodeURIComponent(canopyQuery()+" canopy owner's manual specifications pdf")}`, "_blank");
+$("cSearchLW").onclick = ()=>window.open(`https://www.google.com/search?q=${encodeURIComponent(canopyQuery()+" wing loading chart exit weight")}`, "_blank");
+$("cMakerSite").onclick = ()=>{ const m = (current.maker||"").toLowerCase(); const k = Object.keys(MAKER_SITES).find(x=>m.includes(x));
+  window.open(k ? MAKER_SITES[k] : `https://www.google.com/search?q=${encodeURIComponent((current.maker||canopyQuery())+" parachute canopies official site")}`, "_blank"); };
+$("cMode").addEventListener("change", ()=>{
+  if ($("cMode").value==="direct"){ const p = perf({...current, mode:"model"}); $("cVa").value = +(p.va*3.6).toFixed(1); $("cVz").value = +p.vz.toFixed(2); }
+  toggleModeFields(); compute();
+});
+$("canopySel").addEventListener("change", ()=>{ current = LIB.find(c=>c.id===$("canopySel").value); loadCanopyForm(); compute(); });
+$("cDel").onclick = ()=>{ if (LIB.length<2 || !confirm(`¿Eliminar "${current.name}"?`)) return; LIB = LIB.filter(c=>c!==current); current = LIB[0]; fillCanopySelect(); loadCanopyForm(); compute(); };
+/* ===================== Biblioteca de velámenes: alta, edición y administración ===================== */
+const CATS = {
+  escuela:   { label:"Escuela",               vaRef:35, ld:2.4, wlMax:0.9 },
+  intermedio:{ label:"Intermedio",            vaRef:38, ld:2.7, wlMax:1.3 },
+  alta:      { label:"Alta performance",      vaRef:42, ld:3.0, wlMax:2.0 },
+  swoop:     { label:"Competencia / swoop",   vaRef:46, ld:3.1, wlMax:2.8 },
+  tandem:    { label:"Tándem",                vaRef:33, ld:2.4, wlMax:1.3 }
+};
+$("cmCat").innerHTML = Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join("");
+let cmEditing = null;   // objeto de la biblioteca que se edita (null = alta)
+const canopyName = c => c.model ? `${c.maker ? c.maker+" " : ""}${c.model}` : c.name;
+function openCanopyModal(c, title){
+  cmEditing = c || null;
+  const src = c || { cat:"intermedio", size:current.size, weight:current.weight, mode:"model", vaRef:CATS.intermedio.vaRef, ld:CATS.intermedio.ld, wlMax:CATS.intermedio.wlMax, sizes:[] };
+  $("cmTitle").textContent = title || (c ? `Editar: ${canopyName(c)}` : "Agregar modelo a la biblioteca");
+  $("cmMaker").value = src.maker||""; $("cmModel").value = src.model || (c ? src.name.replace(/\s*\(estimado\)/,"") : "");
+  $("cmCat").value = src.cat || "intermedio"; $("cmCells").value = src.cells||""; $("cmPlan").value = src.plan||"";
+  $("cmSizes").value = (src.sizes||[]).join(", "); $("cmSize").value = src.size; $("cmWeight").value = src.weight; $("cmWLmax").value = src.wlMax ?? "";
+  $("cmMode").value = src.mode||"model"; $("cmTrim").value = src.trim ?? ""; $("cmVaRef").value = src.vaRef ?? ""; $("cmLD").value = src.ld ?? "";
+  const pp = perf(src); $("cmVa").value = src.va ?? +(pp.va*3.6).toFixed(1); $("cmVz").value = src.vz ?? +pp.vz.toFixed(2);
+  $("cmSrc").value = src.src||""; $("cmNotes").value = src.notes||"";
+  cmPrevCat = $("cmCat").value; $("cModal").style.display = "flex"; cmRefresh(); updateMetricLabels(); $("cmModel").focus();
+}
+function cmRead(){
+  const sizes = $("cmSizes").value.split(/[,;\s]+/).map(Number).filter(x=>x>0).sort((a,b)=>a-b);
+  return { maker:$("cmMaker").value.trim(), model:$("cmModel").value.trim(), cat:$("cmCat").value, cells:$("cmCells").value, plan:$("cmPlan").value, sizes,
+    size:+$("cmSize").value||0, weight:+$("cmWeight").value||0, wlMax:+$("cmWLmax").value||null, mode:$("cmMode").value, trim:$("cmTrim").value,
+    vaRef:+$("cmVaRef").value||CATS[$("cmCat").value].vaRef, ld:+$("cmLD").value||CATS[$("cmCat").value].ld, va:+$("cmVa").value||null, vz:+$("cmVz").value||null,
+    src:$("cmSrc").value.trim(), notes:$("cmNotes").value.trim() };
+}
+function cmRefresh(){
+  const d = cmRead(); $("cmModelFields").style.display = d.mode==="model" ? "grid" : "none"; $("cmDirectFields").style.display = d.mode==="direct" ? "grid" : "none";
+  $("cmSizeList").innerHTML = d.sizes.map(s=>`<option value="${s}">`).join("");
+  if (d.size > 0 && d.weight > 0 && (d.mode==="model" || (d.va && d.vz))){
+    const p = perf(d); $("cmWL").value = `${fmt(p.wl,2)} lb/ft² (${fmt(p.wl*4.8824,1)} kg/m²)`;
+    $("cmKpi").innerHTML = `<div><b>${fmt(p.va*3.6,1)}</b><span>Va km/h</span></div><div><b>${fmt(p.vz,2)}</b><span>Vz m/s (${fmt(p.vz/FT*60)} ft/min)</span></div><div><b>${fmt(p.ld,2)} : 1</b><span>Fineza</span></div>`;
+    if (d.wlMax && p.wl > d.wlMax) $("cmKpi").innerHTML += `<div style="grid-column:1/-1" class="warn">La carga alar supera el máximo recomendado que cargaste (${fmt(d.wlMax,2)} lb/ft²).</div>`;
+  } else { $("cmWL").value = ""; $("cmKpi").innerHTML = ""; }
+}
+["cmMaker","cmModel","cmSizes","cmSize","cmWeight","cmWLmax","cmVaRef","cmLD","cmVa","cmVz","cmTrim"].forEach(id=>$(id).addEventListener("input", cmRefresh));
+$("cmMode").addEventListener("change", cmRefresh);
+let cmPrevCat = "intermedio";
+$("cmCat").addEventListener("focus", ()=>{ cmPrevCat = $("cmCat").value; });
+$("cmCat").addEventListener("change", ()=>{ const k = CATS[$("cmCat").value], prev = CATS[cmPrevCat] || {};
+  if ($("cmMode").value==="model"){ $("cmVaRef").value = k.vaRef; $("cmLD").value = k.ld; }
+  if (!$("cmWLmax").value || +$("cmWLmax").value === prev.wlMax) $("cmWLmax").value = k.wlMax;
+  cmPrevCat = $("cmCat").value; updateMetricLabels(); cmRefresh(); });
+$("cmCancel").onclick = ()=>{ $("cModal").style.display = "none"; };
+$("cmSave").onclick = ()=>{
+  const d = cmRead();
+  if (!d.model){ alert("Escribí el nombre del modelo."); return; }
+  if (!(d.size > 0) || !(d.weight > 0)){ alert("Completá tu tamaño y tu peso de salida."); return; }
+  if (d.mode==="direct" && !(d.va > 0 && d.vz > 0)){ alert("Completá Va y Vz medidos, o elegí “Estimar por categoría”."); return; }
+  let c = cmEditing;
+  if (!c){ c = { id:"u"+Date.now(), user:true }; LIB.push(c); }
+  Object.assign(c, d); c.name = canopyName(c) + (d.mode==="model" && !d.src ? " (estimado)" : "");
+  current = c; $("cModal").style.display = "none"; fillCanopySelect(); loadCanopyForm(); compute(); renderLibTable();
+};
+/* Administración */
+function renderLibTable(){
+  const groups = [["__user","Mis modelos"], ...Object.entries(CATS).map(([k,v])=>[k, v.label+" (precargados)"])];
+  let h = "";
+  for (const [g, title] of groups){
+    const list = LIB.filter(c => g==="__user" ? c.user : (!c.user && (c.cat||"intermedio")===g));
+    if (!list.length) continue;
+    h += `<h4 style="margin:12px 0 4px">${title}</h4><table><tr><th>Modelo</th><th>Tamaño</th><th>Carga alar</th><th>Va / Vz</th><th>Fuente</th><th></th></tr>` +
+      list.map(c=>{ const p = perf(c); return `<tr><td>${esc(canopyName(c))}${c===current?' <span class="tag user">en uso</span>':""}${c.mode==="direct"?' <span class="tag">medido</span>':' <span class="tag">estimado</span>'}</td>
+        <td>${fmt(c.size)} ft² (${fmt(c.size*0.0929,1)} m²)</td><td>${fmt(p.wl,2)} lb/ft²</td><td>${fmt(p.va*3.6,1)} km/h · ${fmt(p.vz,2)} m/s</td><td style="white-space:normal">${esc(c.src||"")}</td>
+        <td><button data-use="${esc(c.id)}">Usar</button> <button data-edit="${esc(c.id)}">Editar</button> <button data-dup="${esc(c.id)}">Duplicar</button> <button data-del="${esc(c.id)}" class="danger">✕</button></td></tr>`; }).join("") + `</table>`;
+  }
+  $("libTable").innerHTML = h;
+  const byId = id => LIB.find(c=>c.id===id);
+  $("libTable").querySelectorAll("[data-use]").forEach(b=>b.onclick=()=>{ current = byId(b.dataset.use); fillCanopySelect(); loadCanopyForm(); compute(); renderLibTable(); });
+  $("libTable").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openCanopyModal(byId(b.dataset.edit)));
+  $("libTable").querySelectorAll("[data-dup]").forEach(b=>b.onclick=()=>{ const o = byId(b.dataset.dup), c = { ...JSON.parse(JSON.stringify(o)), id:"u"+Date.now(), user:true };
+    c.model = (o.model || o.name.replace(/\s*\(estimado\)/,"")) + " (mío)"; c.maker = o.model ? o.maker : ""; openCanopyModal(null, "Nuevo modelo a partir de " + canopyName(o)); cmPrefill(c); });
+  $("libTable").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ const o = byId(b.dataset.del); if (LIB.length<2 || !confirm(`¿Eliminar "${canopyName(o)}" de la biblioteca?`)) return;
+    LIB = LIB.filter(c=>c!==o); if (current===o) current = LIB[0]; fillCanopySelect(); loadCanopyForm(); compute(); renderLibTable(); });
+}
+function cmPrefill(c){ // carga los datos de 'c' en el formulario de alta (sin vincularlo a un objeto existente)
+  openCanopyModal(c, $("cmTitle").textContent); cmEditing = null; }
+$("libClose").onclick = ()=>{ $("libModal").style.display = "none"; };
+$("libAdd").onclick = ()=>openCanopyModal(null);
+$("libExport").onclick = ()=>download(`biblioteca_velamenes_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({ version:1, canopies:LIB.filter(c=>c.user) }, null, 1), "application/json");
+$("libImport").onclick = ()=>$("libFile").click();
+$("libFile").onchange = async e=>{ try { const d = JSON.parse(await e.target.files[0].text()), arr = d.canopies || (Array.isArray(d) ? d : []); let n = 0;
+  arr.forEach(c=>{ if (c && c.id && !LIB.some(x=>x.id===c.id)){ LIB.push({ ...c, user:true }); n++; } });
+  fillCanopySelect(); renderLibTable(); compute(); alert(`Se agregaron ${n} modelos.`); } catch(err){ alert("Archivo inválido"); } e.target.value = ""; };
+$("libReset").onclick = ()=>{ if (!confirm("¿Restaurar los modelos precargados a sus valores originales? Tus modelos propios no se tocan.")) return;
+  const mine = LIB.filter(c=>c.user); LIB = JSON.parse(JSON.stringify(DEFAULT_LIB)).concat(mine); if (!LIB.includes(current)) current = LIB.find(c=>c.id==="pd-nav") || LIB[0];
+  fillCanopySelect(); loadCanopyForm(); compute(); renderLibTable(); };
+$("cAdd").onclick = ()=>openCanopyModal(null);
+$("cEdit").onclick = ()=>{ readCanopyForm(); openCanopyModal(current); };
+$("cSaveMine").onclick = ()=>{ readCanopyForm(); const c = { ...JSON.parse(JSON.stringify(current)), user:true };
+  c.model = (current.model || current.name.replace(/\s*\(estimado\)/,"")) + " (mío)"; c.maker = current.model ? current.maker : ""; if (current.mode==="direct" && (!c.src || /estimad/i.test(c.src))) c.src = "medido (GPS / ficha técnica)";
+  openCanopyModal(null, "Guardar como modelo propio"); cmPrefill(c); };
+$("cLib").onclick = ()=>{ renderLibTable(); $("libModal").style.display = "flex"; };
+[$("cModal"), $("libModal")].forEach(m=>m.addEventListener("click", e=>{ if (e.target===m) m.style.display = "none"; }));
+
+
+/* ===================== Controles de viento y circuito ===================== */
+$("wUnit").addEventListener("change", ()=>{ renderWindRows(); compute(); });
+$("wMode").addEventListener("change", ()=>{ if ($("wMode").value==="single") LEGS.forEach(l=>wind[l.key]={...wind.surface}); renderWindRows(); compute(); });
+$("wGrad").onclick = applyGradient;
+async function fetchOM(vars, extra=""){
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${target.lat.toFixed(4)}&longitude=${target.lng.toFixed(4)}&hourly=${vars}&timezone=auto&forecast_days=2${extra}`;
+  return (await fetch(url)).json();
+}
+function nowIndex(times){ const now = new Date(); let i = times.findIndex(t=>new Date(t) > now) - 1; return i<0 ? 0 : i; }
+$("wFetch").onclick = async ()=>{
+  const info = $("wFetchInfo"); info.textContent = "Consultando…";
+  const hs = [10,80,120,180];
+  try {
+    const j = await fetchOM(hs.flatMap(h=>[`wind_speed_${h}m`,`wind_direction_${h}m`]).join(","), "&wind_speed_unit=ms");
+    const i = nowIndex(j.hourly.time);
+    const prof = hs.map(h=>({ h, spd:j.hourly[`wind_speed_${h}m`][i], dir:j.hourly[`wind_direction_${h}m`][i] })).filter(x=>x.spd!=null);
+    const at = hm => {
+      if (hm <= prof[0].h) return { dir:prof[0].dir, spd:prof[0].spd };
+      for (let k=0;k<prof.length-1;k++){ const a=prof[k], b=prof[k+1]; if (hm<=b.h){ const f=(hm-a.h)/(b.h-a.h);
+        const va=windVec(a), vb=windVec(b), v=[va[0]+(vb[0]-va[0])*f, va[1]+(vb[1]-va[1])*f];
+        return { dir: norm360(hdgOf(v)+180), spd: a.spd+(b.spd-a.spd)*f }; } }
+      const top = prof[prof.length-1]; return { dir:top.dir, spd: top.spd*Math.pow(hm/top.h, +$("wAlpha").value) };
+    };
+    wind.surface = at(10); LEGS.forEach(l=>wind[l.key] = at(midAltM(l.key)));
+    $("wMode").value = "layers"; renderWindRows(); compute();
+    info.innerHTML = `Pronóstico para ${j.hourly.time[i].replace("T"," ")} (hora local). ${prof.map(x=>`${fmt(x.h/FT)} ft (${x.h} m): ${Math.round(x.dir)}° ${fmt(x.spd*3.6,0)} km/h`).join(" · ")}.`;
+  } catch(e){ info.textContent = "No se pudo consultar Open-Meteo (¿sin conexión?). Ingresá el viento manualmente."; }
+};
+["hIni","hBas","hFin","turnLoss"].forEach(id=>$(id).addEventListener("input", ()=>{ renderWindRows(); compute(); }));
+["turnSide","finMode","baseMode","hOn","rOn"].forEach(id=>$(id).addEventListener("change", ()=>compute()));
+["finHdg","hRad","rFin","rBas","rIni","rwy","decl","hLeave","hThr"].forEach(id=>$(id).addEventListener("input", ()=>compute()));
+$("hMode").addEventListener("change", ()=>compute());
+$("pickF").onclick = ()=>setPick("f");
+["tLat","tLon"].forEach(id=>$(id).addEventListener("change", ()=>{ const la=+$("tLat").value, lo=+$("tLon").value; if (isFinite(la)&&isFinite(lo)){ target=L.latLng(la,lo); tMarker.setLatLng(target); map.panTo(target); compute(); } }));
+$("pickT").onclick = ()=>setPick("t");
+$("pickH").onclick = ()=>setPick("h");
+$("suggestH").onclick = ()=>{ $("hMode").value = "auto"; $("hOn").value = "1"; compute(); };
+$("searchBtn").onclick = async ()=>{
+  const q = $("search").value.trim(); if (!q) return;
+  try { const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`)).json();
+    if (r[0]){ target = L.latLng(+r[0].lat, +r[0].lon); tMarker.setLatLng(target); syncTargetInputs(); holdC = null; map.setView(target, 16); compute(); }
+    else alert("Sin resultados"); } catch(e){ alert("No se pudo buscar (sin conexión)."); }
+};
+$("search").addEventListener("keydown", e=>{ if (e.key==="Enter") $("searchBtn").click(); });
+$("geoBtn").onclick = ()=>navigator.geolocation?.getCurrentPosition(pos=>{ target = L.latLng(pos.coords.latitude, pos.coords.longitude); tMarker.setLatLng(target); syncTargetInputs(); holdC=null; map.setView(target,16); compute(); });
+map.on("zoomend", ()=>compute());
+
+/* ----- Calibración con el estándar (incluye pérdida por giro) -----
+   Con viento alineado: d/Δh_ef = (Va ± W)/Vz en final (−) e inicial (+).
+   a = Va/Vz = promedio; w = W/Vz = semidiferencia. Básica (control): √(a² − w²).            */
+function stdSolve(Lt){
+  const al = legAlts(), dI = al.ini[0]-al.ini[1], dB = al.bas[0]-al.bas[1]-Lt, dF = al.fin[0]-al.fin[1]-Lt;
+  const gF = +$("rFin").value/dF, gI = +$("rIni").value/dI, gB = +$("rBas").value/dB;
+  const a = (gF+gI)/2, w = (gI-gF)/2, gBp = Math.sqrt(Math.max(a*a-w*w,0));
+  return { a, w, gB, gBp, dB, basPredFt: gBp*dB };
+}
+$("rCal").onclick = ()=>{
+  const Lt = Math.max(0, +$("turnLoss").value||0), s = stdSolve(Lt), vz = perf(current).vz;
+  current.mode = "direct"; current.vz = +vz.toFixed(2); current.va = +(s.a*vz*3.6).toFixed(1);
+  loadCanopyForm(); setWindSingle({ dir: wind.fin.dir, spd: s.w*vz }); compute();
+  $("refInfo").innerHTML = `Con pérdida por giro de ${fmm(Lt)}: fineza propia implícita L/D = ${fmt(s.a,2)}; viento implícito W/Vz = ${fmt(s.w,2)}. Con Vz = ${fmt(vz,2)} m/s ⇒ Va = ${fmt(s.a*vz*3.6,1)} km/h, W = ${fmt(s.w*vz*3.6,1)} km/h. ` +
+    `Control con la básica: ${fmm(s.basPredFt)} predichos frente a ${fmm($("rBas").value)} del estándar. Sólo los cocientes (L/D y W/Vz) surgen del estándar; los valores absolutos dependen de la Vz del velamen activo.`;
+};
+$("rTurn").onclick = ()=>{
+  const al = legAlts(), Lmax = Math.min(al.fin[0]-al.fin[1], al.bas[0]-al.bas[1]) - 1;
+  const f = Lt => stdSolve(Lt).basPredFt - (+$("rBas").value);
+  if (f(0) <= 0){ $("turnLoss").value = 0; compute(); $("rCal").click(); $("refInfo").innerHTML += ` Sin pérdida por giro la básica predicha ya es ≤ ${fmm($("rBas").value)}: el estándar no requiere pérdida en el giro.`; return; }
+  let lo = 0, hi = Lmax; if (f(hi) > 0){ $("refInfo").textContent = "No existe una pérdida por giro razonable que cierre la básica."; return; }
+  for (let k=0;k<60;k++){ const m=(lo+hi)/2; if (f(m)>0) lo=m; else hi=m; }
+  $("turnLoss").value = Math.round((lo+hi)/2);
+  compute(); $("rCal").click();
+};
+
+/* ===================== GPS: lectura de archivos ===================== */
+function parseTrack(text, name){
+  let pts = [];
+  const lines = text.split(/\r?\n/).filter(l=>l.trim());
+  if (/<gpx[\s>]/i.test(text)){
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    doc.querySelectorAll("trkpt, rtept").forEach(n=>{
+      const tEl = n.getElementsByTagName("time")[0], eEl = n.getElementsByTagName("ele")[0];
+      if (!tEl || !eEl) return;
+      pts.push({ t: Date.parse(tEl.textContent)/1000, lat:+n.getAttribute("lat"), lon:+n.getAttribute("lon"), h:+eEl.textContent });
+    });
+  } else if (lines.some(l=>l.startsWith("$COL,GNSS"))){
+    const cols = lines.find(l=>l.startsWith("$COL,GNSS")).split(",").slice(2).map(s=>s.trim());
+    for (const l of lines){ if (!l.startsWith("$GNSS,")) continue; const v = l.split(",").slice(1); const o = {}; cols.forEach((c,i)=>o[c]=v[i]);
+      pts.push({ t:Date.parse(o.time)/1000, lat:+o.lat, lon:+o.lon, h:+o.hMSL, vN:+o.velN, vE:+o.velE, vD:+o.velD }); }
+  } else {
+    const head = lines[0].split(",").map(s=>s.trim()), ix = k => head.indexOf(k);
+    if (ix("lat")<0 || ix("hMSL")<0) throw new Error("formato no reconocido (se esperaba FlySight CSV o GPX)");
+    for (let i=1;i<lines.length;i++){ const v = lines[i].split(","); if (v[ix("lat")]==null || v[0].startsWith("(") || v[ix("lat")].includes("(")) continue;
+      const tRaw = v[ix("time")]; const t = isNaN(+tRaw) ? Date.parse(tRaw)/1000 : +tRaw;
+      const g = ix("gpsFix"); if (g>=0 && +v[g] < 3) continue;
+      pts.push({ t, lat:+v[ix("lat")], lon:+v[ix("lon")], h:+v[ix("hMSL")], vN: ix("velN")>=0? +v[ix("velN")]:NaN, vE: ix("velE")>=0? +v[ix("velE")]:NaN, vD: ix("velD")>=0? +v[ix("velD")]:NaN }); }
+  }
+  pts = pts.filter(p=>isFinite(p.t)&&isFinite(p.lat)&&isFinite(p.lon)&&isFinite(p.h)).sort((a,b)=>a.t-b.t);
+  if (pts.length < 10) throw new Error("la trayectoria tiene muy pocos puntos válidos");
+  // velocidades derivadas si faltan (diferencia centrada + media móvil de 5 puntos)
+  if (pts.some(p=>!isFinite(p.vN)||!isFinite(p.vE)||!isFinite(p.vD))){
+    for (let i=0;i<pts.length;i++){
+      const a = pts[Math.max(0,i-1)], b = pts[Math.min(pts.length-1,i+1)], dt = (b.t-a.t) || 1;
+      const c = Math.cos(rad((a.lat+b.lat)/2));
+      pts[i].vE = (b.lon-a.lon)*111320*c/dt; pts[i].vN = (b.lat-a.lat)*111320/dt; pts[i].vD = -(b.h-a.h)/dt;
+    }
+    for (const k of ["vE","vN","vD"]){ const s = pts.map((p,i)=>{ const w = pts.slice(Math.max(0,i-2), i+3); return w.reduce((x,q)=>x+q[k],0)/w.length; }); pts.forEach((p,i)=>p[k]=s[i]); }
+  }
+  const t0 = pts[0].t; pts.forEach(p=>p.t -= t0);
+  return { name, pts, t0 };
+}
+
+/* ===================== GPS: análisis ===================== */
+function circleFit(xs, ys){
+  let Sx=0,Sy=0,Sxx=0,Syy=0,Sxy=0,Sxz=0,Syz=0,Sz=0; const n = xs.length;
+  for (let i=0;i<n;i++){ const x=xs[i], y=ys[i], z=x*x+y*y; Sx+=x; Sy+=y; Sxx+=x*x; Syy+=y*y; Sxy+=x*y; Sxz+=x*z; Syz+=y*z; Sz+=z; }
+  const M = [[Sxx,Sxy,Sx],[Sxy,Syy,Sy],[Sx,Sy,n]], b = [-Sxz,-Syz,-Sz];
+  const det3 = m => m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const D0 = det3(M); if (Math.abs(D0) < 1e-9) return null;
+  const sol = [0,1,2].map(c=>det3(M.map((r,i)=>r.map((v,j)=>j===c? b[i] : v)))/D0);
+  const cx = -sol[0]/2, cy = -sol[1]/2, r2 = cx*cx+cy*cy-sol[2]; if (r2 <= 0) return null;
+  const r = Math.sqrt(r2);
+  let res = 0; for (let i=0;i<n;i++) res += (Math.hypot(xs[i]-cx, ys[i]-cy)-r)**2;
+  return { cx, cy, r, rms: Math.sqrt(res/n) };
+}
+
+function analyzeTrack(tr, altsOverride, tgtOverride){
+  const pts = tr.pts, n = pts.length;
+  const gIn = parseFloat($("gGround").value) * FT;
+  const ground = isFinite(gIn) ? gIn : median(pts.slice(-Math.min(15, n)).map(p=>p.h));
+  const agl = pts.map(p=>(p.h-ground)/FT);
+  const hs = pts.map(p=>Math.hypot(p.vN,p.vE));
+  let land = n-1; while (land>0 && hs[land] < 1.5 && Math.abs(pts[land].vD) < 0.8) land--;
+  const maxVD = Math.max(...pts.map(p=>p.vD));
+  let exit = -1, deploy = -1, ff = false;
+  if (maxVD > 25){
+    ff = true;
+    const k = pts.findIndex(p=>p.vD > 15);
+    exit = k; while (exit>0 && pts[exit].vD > 2) exit--;
+    deploy = k;
+    let found = false;
+    for (let i=k;i<land && !found;i++){ if (pts[i].vD >= 15) continue; let ok = true;
+      for (let j=i;j<land && pts[j].t < pts[i].t+3;j++) if (pts[j].vD >= 15){ ok=false; break; }
+      if (ok){ deploy = i; found = true; } }
+  } else {
+    for (let i=0;i<land;i++){ if (pts[i].vD>2.5 && agl[i]>1000){ let ok=true; for (let j=i;j<land && pts[j].t<pts[i].t+5;j++) if (pts[j].vD<1){ ok=false; break; } if (ok){ deploy=i; break; } } }
+    exit = deploy;
+  }
+  if (deploy < 0) deploy = 0; if (exit < 0) exit = 0;
+  const alts = altsOverride || legAlts(), cross = {};
+  for (const [k,H] of [["ini",alts.ini[0]],["bas",alts.bas[0]],["fin",alts.fin[0]]]){
+    for (let i=Math.max(deploy,1);i<=land;i++){ if (agl[i] <= H && agl[i-1] > H){ const f = (agl[i-1]-H)/(agl[i-1]-agl[i]);
+      cross[k] = { i, lat: pts[i-1].lat+(pts[i].lat-pts[i-1].lat)*f, lon: pts[i-1].lon+(pts[i].lon-pts[i-1].lon)*f, t: pts[i-1].t+(pts[i].t-pts[i-1].t)*f }; break; } }
+  }
+  const fMax = +$("fitMax").value, fMin = +$("fitMin").value, turnMax = +$("fitTurn").value;
+  const sel = [];
+  for (let i=deploy+1;i<land;i++){
+    if (pts[i].t < pts[deploy].t + 10) continue;
+    if (agl[i] > fMax || agl[i] < fMin || pts[i].vD < 0.5) continue;
+    const a = pts[i-1], b = pts[i+1]; const ha = hdgOf([a.vE,a.vN]), hb = hdgOf([b.vE,b.vN]);
+    let dpsi = Math.abs(norm360(hb-ha)); if (dpsi>180) dpsi = 360-dpsi;
+    if (dpsi/((b.t-a.t)||1) > turnMax) continue;
+    sel.push(i);
+  }
+  let calib = null;
+  if (sel.length >= 15){
+    const fit = circleFit(sel.map(i=>pts[i].vE), sel.map(i=>pts[i].vN));
+    const vz = median(sel.map(i=>pts[i].vD));
+    let C=0,Sn=0; if (fit) sel.forEach(i=>{ const ang=Math.atan2(pts[i].vN-fit.cy, pts[i].vE-fit.cx); C+=Math.cos(ang); Sn+=Math.sin(ang); });
+    const Rbar = Math.hypot(C,Sn)/sel.length;
+    calib = { n: sel.length, vz, fit, Rbar, good: !!fit && Rbar < 0.6 && fit.rms < 1.5 && fit.r < 30 };
+    if (fit){ calib.va = fit.r; calib.wind = { dir: norm360(hdgOf([fit.cx, fit.cy])+180), spd: Math.hypot(fit.cx, fit.cy) }; }
+    calib.vaNoWind = median(sel.map(i=>Math.hypot(pts[i].vE, pts[i].vN)));
+  }
+  const L0 = pts[land], dLand = toENfrom(tgtOverride || target, L.latLng(L0.lat, L0.lon));
+  return { ground, agl, land, exit, deploy, ff, maxVD, cross, calib, sel,
+    exitFt: agl[exit], deployFt: agl[deploy], ffTime: ff ? pts[deploy].t - pts[exit].t : 0,
+    canopyTime: pts[land].t - pts[deploy].t, landDist: Math.hypot(dLand[0], dLand[1]), landBrg: hdgOf(dLand) };
+}
+
+function renderGpsAnalysis(fit=true){
+  if (!track) return;
+  analysis = analyzeTrack(track);
+  const A = analysis, pts = track.pts;
+  gpsLayer.clearLayers();
+  const seg = (a,b,col,w)=>{ if (b>a) L.polyline(pts.slice(a,b+1).map(p=>[p.lat,p.lon]), { color:col, weight:w, opacity:.95 }).addTo(gpsLayer); };
+  const iIni = A.cross.ini?.i ?? A.land;
+  seg(0, A.exit, "#9a9a9a", 2);
+  seg(A.exit, A.deploy, "#f2f2f2", 3);
+  seg(A.deploy, iIni, "#19c3d6", 3);
+  seg(Math.max(iIni-1,A.deploy), A.land, "#ffd400", 3.5);
+  const mk = (p, html, col)=>{ L.circleMarker([p.lat,p.lon], { radius:5, color:"#fff", weight:2, fillColor:col, fillOpacity:1 }).addTo(gpsLayer); label(L.latLng(p.lat,p.lon), html, "gps").addTo(gpsLayer); };
+  if (A.ff) mk(pts[A.exit], `Salida ${fmm(A.exitFt)}`, "#9a9a9a");
+  mk(pts[A.deploy], `Apertura ${fmm(A.deployFt)}`, "#19c3d6");
+  for (const k of ["ini","bas","fin"]) if (A.cross[k]) mk(A.cross[k], `GPS ${fmm(legAlts()[k][0])}`, "#ffd400");
+  mk(pts[A.land], `Aterrizaje · ${fmm(A.landDist/FT)}`, "#2e8b57");
+  if (fit) fitMap(L.latLngBounds(pts.slice(A.deploy, A.land+1).map(p=>[p.lat,p.lon])).extend(target).pad(0.2));
+
+  $("gpsOut").style.display = "block";
+  { const gFt = A.ground/FT, manual = $("gGround").value !== "";
+    $("gGround").placeholder = `auto: ${fmt(gFt)}`; if ($("gGround_m")) $("gGround_m").placeholder = `auto: ${fmt(A.ground)}`;
+    $("gGroundInfo").textContent = manual ? `Usando ${fmm(+$("gGround").value)} ingresado a mano.` : `Detectada en el aterrizaje: ${fmm(gFt)} s.n.m. El GPS registra en metros; la app lo convierte a pies.`; }
+  $("gpsKpi").innerHTML = `
+    <div><b>${A.ff ? fmt(A.exitFt) : "—"}</b><span>Salida ft AGL${A.ff?` (${mOf(A.exitFt)})`:""}</span></div>
+    <div><b>${fmt(A.deployFt)}</b><span>Apertura ft AGL (${mOf(A.deployFt)})</span></div>
+    <div><b>${A.ff ? fmt(A.ffTime,0)+" s" : "—"}</b><span>Caída libre</span></div>
+    <div><b>${fmt(A.maxVD*3.6,0)}</b><span>V vertical máx. (km/h)</span></div>
+    <div><b>${fmt(A.canopyTime,0)} s</b><span>Vuelo bajo velamen</span></div>
+    <div><b>${fmt(A.landDist/FT)} ft</b><span>Al objetivo (${fmt(A.landDist)} m), hacia ${fmt(A.landBrg)}°</span></div>`;
+  drawAltChart();
+  const c = A.calib;
+  if (!c || !c.fit) $("calibBox").innerHTML = `<div class="warn">No se pudo ajustar la calibración (${A.sel.length} puntos válidos). Ampliá el rango de alturas o revisá la elevación del terreno.</div>`;
+  else {
+    const q = c.good ? `<div class="okbox">Ajuste confiable: rumbos bien distribuidos (R̄ = ${fmt(c.Rbar,2)}) y residuo ${fmt(c.fit.rms,2)} m/s.</div>`
+      : `<div class="warn">Ajuste poco confiable (R̄ = ${fmt(c.Rbar,2)}, residuo ${fmt(c.fit.rms,2)} m/s). Para separar velocidad propia y viento hacen falta rumbos variados: idealmente un giro completo de 360°, lento y sin frenos, en vuelo estable. Alternativa asumiendo viento nulo: Va ≈ ${fmt(c.vaNoWind*3.6,1)} km/h.</div>`;
+    $("calibBox").innerHTML = q + `<table>
+      <tr><td>Puntos usados</td><td>${c.n}</td></tr>
+      <tr><td>Velocidad propia horizontal Va</td><td><b>${fmt(c.va*3.6,1)} km/h</b> (${fmt(c.va,2)} m/s)</td></tr>
+      <tr><td>Tasa de descenso Vz (mediana)</td><td><b>${fmt(c.vz,2)} m/s</b> (${fmt(c.vz/FT*60)} ft/min)</td></tr>
+      <tr><td>Fineza L/D</td><td>${fmt(c.va/c.vz,2)} : 1</td></tr>
+      <tr><td>Viento medio estimado</td><td>${fmt(c.wind.dir)}° / ${fmt(c.wind.spd*3.6,1)} km/h</td></tr></table>
+      <p class="note">Método: con velocidad propia constante, V<sub>suelo</sub> = Va·ĥ + W; los vectores de velocidad sobre el terreno caen sobre una circunferencia de radio Va centrada en W. Se ajusta esa circunferencia por mínimos cuadrados (Kåsa). Se excluyen los primeros 10 s tras la apertura y los tramos con giro rápido.</p>`;
+  }
+  const P = last.P, rows = [];
+  const names = { ini:"Inicio inicial", bas:"Inicio básica", fin:"Inicio final" };
+  for (const k of ["ini","bas","fin"]){
+    const g = A.cross[k]; if (!g) { rows.push(`<tr><td>${names[k]} (${fmm(legAlts()[k][0])})</td><td colspan="3">sin cruce en la trayectoria</td></tr>`); continue; }
+    const gEN = toEN(L.latLng(g.lat,g.lon)), d = [gEN[0]-P[k][0], gEN[1]-P[k][1]];
+    rows.push(`<tr><td>${names[k]} (${fmm(legAlts()[k][0])})</td><td colspan="2">${fmm(Math.hypot(...d)/FT)}</td><td>hacia ${fmt(hdgOf(d))}°</td></tr>`);
+  }
+  const legLen = (a,b)=>{ const A1=toEN(L.latLng(a.lat,a.lon)), B1=toEN(L.latLng(b.lat,b.lon)); return Math.hypot(B1[0]-A1[0], B1[1]-A1[1]); };
+  const landP = pts[A.land];
+  const flown = { ini: A.cross.ini&&A.cross.bas ? legLen(A.cross.ini, A.cross.bas) : NaN, bas: A.cross.bas&&A.cross.fin ? legLen(A.cross.bas, A.cross.fin) : NaN, fin: A.cross.fin ? legLen(A.cross.fin, landP) : NaN };
+  const refId = { ini:"rIni", bas:"rBas", fin:"rFin" };
+  const legRows = LEGS.map(l=>`<tr><td><span class="dot" style="background:${l.hex}"></span>${l.name}</td><td>${fmm(last.res[l.key].dist/FT)}</td><td>${fmm(flown[l.key]/FT)}</td><td>${fmm(+$(refId[l.key]).value)}</td></tr>`).join("");
+  $("cmpTable").innerHTML = `<tr><th>Punto del circuito</th><th colspan="2">Error</th><th>Dirección del desvío</th></tr>${rows.join("")}
+    <tr><td><b>Aterrizaje</b></td><td colspan="2"><b>${fmm(A.landDist/FT)}</b></td><td>hacia ${fmt(A.landBrg)}°</td></tr>
+    <tr><th style="padding-top:10px">Longitud de pierna</th><th>Plan</th><th>Volado</th><th>Estándar</th></tr>${legRows}`;
+}
+
+function drawAltChart(){
+  const svg = $("altChart"), W = 448, H = 160, m = {l:42,r:34,t:8,b:22}, pts = track.pts, A = analysis;
+  const t1 = pts[Math.min(A.land+5, pts.length-1)].t, t0 = Math.max(0, pts[A.exit].t - 10);
+  const vis = pts.map((p,i)=>({t:p.t, a:A.agl[i], i})).filter(q=>q.t>=t0 && q.t<=t1);
+  if (vis.length < 2) { svg.innerHTML=""; return; }
+  const aMax = Math.max(...vis.map(q=>q.a)) * 1.05;
+  const X = t => m.l + (t-t0)/(t1-t0)*(W-m.l-m.r), Y = a => H-m.b - Math.max(a,0)/aMax*(H-m.t-m.b);
+  const col = i => i < A.exit ? "#9a9a9a" : i < A.deploy ? "#1d1d1f" : (A.cross.ini && i >= A.cross.ini.i) ? "#e0a800" : "#19a3b6";
+  let s = `<rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="#f6f5f2"/>`;
+  const step = aMax > 8000 ? 2000 : aMax > 3000 ? 1000 : 500;
+  for (let a=0;a<=aMax;a+=step) s += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(a)}" y2="${Y(a)}" stroke="#e2e0db"/><text x="${m.l-4}" y="${Y(a)+3}" font-size="9" text-anchor="end" fill="#888">${fmt(a)}</text><text x="${W-2}" y="${Y(a)+3}" font-size="9" text-anchor="end" fill="#aaa">${fmt(a*FT)}</text>`;
+  for (let k=1;k<vis.length;k++) s += `<line x1="${X(vis[k-1].t)}" y1="${Y(vis[k-1].a)}" x2="${X(vis[k].t)}" y2="${Y(vis[k].a)}" stroke="${col(vis[k].i)}" stroke-width="2"/>`;
+  s += `<text x="${W-m.r}" y="${H-6}" font-size="9" text-anchor="end" fill="#888">tiempo · ${fmt(t1-t0,0)} s</text><text x="${W-m.r-4}" y="${m.t+12}" font-size="9" text-anchor="end" fill="#888">altura: ft AGL (m a la derecha)</text>`;
+  s += `<text x="${m.l+6}" y="${H-m.b-6}" font-size="9" fill="#666">gris: avión · negro: caída libre · celeste: velamen · amarillo: circuito</text>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = s;
+}
+
+async function loadTrackFile(file){
+  try { track = parseTrack(await file.text(), file.name); $("gpsMsg").innerHTML = `<div class="okbox">${esc(file.name)}: ${track.pts.length} puntos, ${fmt(track.pts.at(-1).t,0)} s de registro.</div>`; renderGpsAnalysis(true); }
+  catch(e){ $("gpsMsg").innerHTML = `<div class="err">No se pudo leer el archivo: ${esc(e.message)}</div>`; }
+}
+$("gpsFile").onchange = e=>{ if (e.target.files[0]) loadTrackFile(e.target.files[0]); };
+["gGround","fitMax","fitMin","fitTurn"].forEach(id=>$(id).addEventListener("change", ()=>{ renderGpsAnalysis(false); saveSettings(); }));
+$("applyCanopy").onclick = ()=>{ const c = analysis?.calib; if (!c?.fit) return;
+  current.mode = "direct"; current.va = +(c.va*3.6).toFixed(1); current.vz = +c.vz.toFixed(2); loadCanopyForm(); compute();
+  $("gpsMsg").innerHTML = `<div class="okbox">Aplicado a "${esc(current.name)}": Va ${current.va} km/h, Vz ${current.vz} m/s.</div>`; };
+$("applyWind").onclick = ()=>{ const c = analysis?.calib; if (!c?.fit) return; setWindSingle(c.wind); compute(); };
+$("fitTrack").onclick = ()=>renderGpsAnalysis(true);
+$("centerTarget").onclick = ()=>map.setView(target, 17);
+$("clearTrack").onclick = ()=>{ track = null; analysis = null; gpsLayer.clearLayers(); $("gpsOut").style.display="none"; $("gpsMsg").innerHTML=""; };
+
+/* Reducción de la trayectoria para guardarla (≈1 Hz) */
+function packTrack(tr){
+  const out = []; let lt = -1;
+  for (const p of tr.pts) if (p.t - lt >= 0.95){ out.push([+p.t.toFixed(1), +p.lat.toFixed(6), +p.lon.toFixed(6), +p.h.toFixed(1), +p.vN.toFixed(2), +p.vE.toFixed(2), +p.vD.toFixed(2)]); lt = p.t; }
+  return { name: tr.name, t0: tr.t0, pts: out };
+}
+const unpackTrack = pk => ({ name: pk.name, t0: pk.t0, pts: pk.pts.map(a=>({ t:a[0], lat:a[1], lon:a[2], h:a[3], vN:a[4], vE:a[5], vD:a[6] })) });
+
+/* ===================== Bitácora ===================== */
+let JUMPS = store.get("jumps", []);
+JUMPS.forEach(j=>{ if (j.distFt==null && j.dist!=="" && j.dist!=null && isFinite(+j.dist)) j.distFt = Math.round(+j.dist/FT); });
+let LOGCFG = store.get("logcfg", { owner:"", lic:"", baseFF:0 });
+let editing = null;
+const scoreOpts = `<option value="">—</option>` + [1,2,3,4,5].map(n=>`<option value="${n}">${n} · ${["Muy por debajo","Por debajo","Cumplido","Bien","Excelente"][n-1]}</option>`).join("");
+["jFFScore","jCPScore","jLDScore"].forEach(id=>$(id).innerHTML = scoreOpts);
+const FIELDS = { num:"jNum", date:"jDate", dz:"jDz", plane:"jPlane", reg:"jReg", equip:"jEquip", exit:"jExit", ff:"jFF", deploy:"jDeploy",
+  instr:"jInstr", instrLic:"jInstrLic", type:"jType", canopy:"jCanopy", weight:"jWeight", distFt:"jDist", wind:"jWind",
+  ffObj:"jFFObj", ffRes:"jFFRes", ffScore:"jFFScore", cpObj:"jCPObj", cpRes:"jCPRes", cpScore:"jCPScore", ldObj:"jLDObj", ldRes:"jLDRes", ldScore:"jLDScore", notes:"jNotes" };
+const saveJumps = ()=>store.set("jumps", JUMPS);
+const nextNum = ()=> (JUMPS.reduce((m,j)=>Math.max(m, +j.num||0), 0) + 1);
+const fmtHMS = sec => { sec = Math.max(0, Math.round(+sec||0)); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60; return `${h}h ${String(m).padStart(2,"0")}' ${String(s).padStart(2,"0")}"`; };
+const fmtDate = iso => { if (!iso) return ""; const [y,m,d] = String(iso).split("-"); return d ? `${d}/${m}/${y}` : iso; };
+/* Total caída libre = caída libre previa a la app + suma de los tiempos de todos los saltos con Nº ≤ al de este salto */
+function totalFF(j, ffOverride){
+  let s = +LOGCFG.baseFF || 0;
+  for (const x of JUMPS) if (x !== j && (+x.num||0) <= (+j.num||0)) s += +x.ff || 0;
+  return s + (+(ffOverride ?? j.ff) || 0);
+}
+
+/* Titular */
+function loadLogCfg(){ $("lOwner").value = LOGCFG.owner||""; $("lLic").value = LOGCFG.lic||"";
+  const b = +LOGCFG.baseFF||0; $("lH").value = Math.floor(b/3600); $("lM").value = Math.floor(b%3600/60); $("lS").value = b%60; }
+["lOwner","lLic","lH","lM","lS"].forEach(id=>$(id).addEventListener("input", ()=>{
+  LOGCFG = { owner:$("lOwner").value, lic:$("lLic").value, baseFF:(+$("lH").value||0)*3600 + (+$("lM").value||0)*60 + (+$("lS").value||0) };
+  store.set("logcfg", LOGCFG); renderLog(); if (editing) updateTotal(); }));
+
+/* Firma */
+const sig = $("sigPad"), sctx = sig.getContext("2d"); let sigHas = false, sigDraw = false;
+function sigReset(){ sctx.clearRect(0,0,sig.width,sig.height); sigHas = false; }
+function sigPos(e){ const r = sig.getBoundingClientRect(); return [ (e.clientX-r.left)*sig.width/r.width, (e.clientY-r.top)*sig.height/r.height ]; }
+sig.addEventListener("pointerdown", e=>{ sigDraw = true; sig.setPointerCapture(e.pointerId); const [x,y] = sigPos(e); sctx.beginPath(); sctx.moveTo(x,y);
+  sctx.lineWidth = 4; sctx.lineCap = "round"; sctx.lineJoin = "round"; sctx.strokeStyle = "#1b2f9e"; });
+sig.addEventListener("pointermove", e=>{ if (!sigDraw) return; const [x,y] = sigPos(e); sctx.lineTo(x,y); sctx.stroke(); sigHas = true; });
+["pointerup","pointercancel","pointerleave"].forEach(ev=>sig.addEventListener(ev, ()=>sigDraw=false));
+$("sigClear").onclick = sigReset;
+
+function updateTotal(){ if (!editing) return; const n = +$("jNum").value||0; let t = +LOGCFG.baseFF||0;
+  for (const x of JUMPS) if (x !== editing && (+x.num||0) <= n) t += +x.ff||0;
+  $("jTotal").value = fmtHMS(t + (+$("jFF").value||0)); }
+["jNum","jFF"].forEach(id=>$(id).addEventListener("input", updateTotal));
+$("jCanopy").addEventListener("change", ()=>{ const c = LIB.find(x=>x.id===$("jCanopy").value);
+  if (c && !$("jEquip").value) $("jEquip").value = `${c.name.replace(/\s*\(estimado\)/,"")} ${c.size}`;
+  if (c && !$("jWeight").value) $("jWeight").value = c.weight; });
+
+function refreshDatalists(){
+  const uniq = k => [...new Set(JUMPS.map(j=>j[k]).filter(Boolean))];
+  $("equipList").innerHTML = uniq("equip").map(v=>`<option value="${esc(v)}">`).join("");
+  $("instrList").innerHTML = uniq("instr").map(v=>`<option value="${esc(v)}">`).join("");
+}
+function renderLog(){
+  const sorted = [...JUMPS].sort((a,b)=>(+b.num||0)-(+a.num||0));
+  const tot = sorted.length ? totalFF(sorted[0]) : (+LOGCFG.baseFF||0), dists = JUMPS.map(j=>+j.distFt).filter(x=>isFinite(x)&&x>0);
+  $("logKpi").innerHTML = `<div><b>${JUMPS.length}</b><span>Saltos en la app${sorted.length?` (último Nº ${esc(sorted[0].num)})`:""}</span></div><div><b>${fmtHMS(tot)}</b><span>Total caída libre</span></div><div><b>${dists.length? fmm(median(dists)):"—"}</b><span>Mediana distancia al objetivo</span></div>`;
+  $("jList").innerHTML = `<tr><th>Nº</th><th>Fecha</th><th>Lugar</th><th>Avión</th><th>Equipamiento</th><th>Altura</th><th>Tiempo</th><th>Total CL</th><th>Firma</th></tr>` +
+    (sorted.length ? sorted.map(j=>`<tr class="click" data-id="${esc(j.id)}"><td>${esc(j.num)}</td><td>${fmtDate(j.date)}</td><td>${esc(j.dz)}</td><td>${esc(j.plane)}</td><td>${esc(j.equip)}</td><td>${j.exit?fmm(+j.exit):""}</td><td>${j.ff!==""&&j.ff!=null?esc(j.ff)+'"':""}</td><td>${fmtHMS(totalFF(j))}</td><td>${j.sig?"✓":""}${j.plan?" · plan":""}${j.track?" · GPS":""}${j.manual?" · manual":""}</td></tr>`).join("")
+      : `<tr><td colspan="9" class="note">Todavía no hay saltos. Cargá uno con "Nuevo salto" o desde la pestaña GPS.</td></tr>`);
+  $("jList").querySelectorAll("tr.click").forEach(tr=>tr.onclick=()=>openJump(JUMPS.find(j=>j.id===tr.dataset.id)));
+  if (JUMPS.length && !$("pFrom").dataset.user) $("pFrom").value = Math.min(...JUMPS.map(j=>+j.num||0));
+  if (JUMPS.length && !$("pTo").dataset.user) $("pTo").value = Math.max(...JUMPS.map(j=>+j.num||0));
+  refreshDatalists(); if (typeof fillPlanJumpSel==="function") fillPlanJumpSel();
+}
+function openJump(j){
+  editing = j; $("jForm").style.display = "block"; $("jTitle").textContent = JUMPS.includes(j) ? `Salto Nº ${j.num}` : `Nuevo salto (Nº ${j.num})`;
+  Object.entries(FIELDS).forEach(([k,id])=>$(id).value = j[k] ?? ""); updateMetricLabels();
+  $("jTotal").value = fmtHMS(totalFF(j));
+  sigReset(); if (j.sig){ const im = new Image(); im.onload = ()=>{ sctx.drawImage(im,0,0,sig.width,sig.height); sigHas = true; }; im.src = j.sig; }
+  $("jGpsInfo").innerHTML = j.track ? `Trayectoria adjunta: ${esc(j.track.name)} (${j.track.pts.length} puntos).` + (j.calib ? ` Calibración: Va ${fmt(j.calib.va,1)} km/h, Vz ${fmt(j.calib.vz,2)} m/s, viento ${fmt(j.calib.wdir)}° / ${fmt(j.calib.wspd,1)} km/h${j.calib.good?"":" (ajuste poco confiable)"}.` : "") : "Sin trayectoria GPS adjunta.";
+  $("jShowTrack").disabled = !j.track; $("jDelete").style.display = JUMPS.includes(j) ? "" : "none";
+  renderJumpCompare(j); if (viewing) showJumpOnMap(j);
+  $("jForm").scrollIntoView({ behavior:"smooth" });
+}
+function newJump(extra={}){ const prev = [...JUMPS].sort((a,b)=>(+b.num||0)-(+a.num||0))[0] || {};
+  const c = current;
+  return { id:"j"+Date.now(), num:nextNum(), date:new Date().toISOString().slice(0,10), dz:prev.dz||"", plane:prev.plane||"", reg:prev.reg||"",
+    equip: prev.equip || `${c.name.replace(/\s*\(estimado\)/,"")} ${c.size}`, instr:prev.instr||"", instrLic:prev.instrLic||"", exit:prev.exit||"",
+    canopy:prev.canopy||c.id, weight:prev.weight||c.weight, ...extra }; }
+function readForm(){ Object.entries(FIELDS).forEach(([k,id])=>editing[k] = $(id).value); editing.sig = sigHas ? sig.toDataURL("image/png") : ""; }
+$("jNew").onclick = ()=>openJump(newJump());
+$("jSave").onclick = ()=>{ readForm(); if (!JUMPS.includes(editing)) JUMPS.push(editing); saveJumps(); renderLog(); openJump(editing); };
+$("jClose").onclick = ()=>{ $("jForm").style.display="none"; exitJumpView(); editing=null; };
+$("jDelete").onclick = ()=>{ if (!confirm("¿Eliminar este salto de la bitácora?")) return; JUMPS = JUMPS.filter(j=>j!==editing); saveJumps(); $("jForm").style.display="none"; editing=null; renderLog(); };
+$("jShowTrack").onclick = ()=>{ if (!editing?.track) return; track = unpackTrack(editing.track); showTab("gps");
+  $("gpsMsg").innerHTML = `<div class="okbox">Salto Nº ${esc(editing.num)} · ${esc(editing.track.name)}</div>`; renderGpsAnalysis(true); };
+$("jAttach").onclick = ()=>$("jTrackFile").click();
+$("jTrackFile").onchange = async e=>{ const f = e.target.files[0]; if (!f) return;
+  try { readForm(); const tr = parseTrack(await f.text(), f.name); track = tr; const A = analyzeTrack(tr); fillFromAnalysis(editing, tr, A); openJump(editing); renderGpsAnalysis(true); }
+  catch(err){ alert("No se pudo leer el archivo: "+err.message); } };
+function fillFromAnalysis(j, tr, A){
+  j.track = packTrack(tr);
+  if (A.ff){ j.exit = Math.round(A.exitFt/100)*100; j.ff = Math.round(A.ffTime); }
+  j.deploy = Math.round(A.deployFt/100)*100; j.dist = Math.round(A.landDist); j.distFt = Math.round(A.landDist/FT);
+  if (tr.t0 > 1e9){ const d = new Date(tr.t0*1000); j.date = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+  if (A.calib?.fit) j.calib = { va:A.calib.va*3.6, vz:A.calib.vz, wdir:A.calib.wind.dir, wspd:A.calib.wind.spd*3.6, good:A.calib.good };
+  j.tlat = target.lat; j.tlon = target.lng;
+}
+$("saveJump").onclick = ()=>{ if (!track || !analysis) return; const j = newJump(); fillFromAnalysis(j, track, analysis); showTab("log"); openJump(j); };
+$("jExport").onclick = ()=>download(`bitacora_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({ version:2, exported:new Date().toISOString(), logcfg:LOGCFG, jumps:JUMPS, canopies:LIB }, null, 1), "application/json");
+$("jImport").onclick = ()=>$("jFile").click();
+$("jFile").onchange = async e=>{ try { const d = JSON.parse(await e.target.files[0].text());
+  const inc = d.jumps || []; const ids = new Set(JUMPS.map(j=>j.id)); let added = 0;
+  inc.forEach(j=>{ if (!ids.has(j.id)){ JUMPS.push(j); added++; } });
+  if (Array.isArray(d.canopies)) d.canopies.forEach(c=>{ if (!LIB.some(x=>x.id===c.id)) LIB.push(c); });
+  if (d.logcfg && !LOGCFG.owner){ LOGCFG = d.logcfg; store.set("logcfg", LOGCFG); loadLogCfg(); }
+  saveJumps(); fillCanopySelect(); renderLog(); compute(); alert(`Importados ${added} saltos nuevos (los existentes no se duplican).`);
+} catch(err){ alert("Archivo inválido"); } e.target.value = ""; };
+$("jCsv").onclick = ()=>{
+  const cols = [["num","Salto Nº"],["date","Fecha"],["dz","Lugar"],["plane","Avión"],["reg","Matrícula"],["equip","Equipamiento"],["exit","Altura ft"],["_exitm","Altura m"],["ff","Tiempo s"],["_tot","Total caída libre"],["instr","Instructor"],["instrLic","ANAC instructor"],["_sig","Firmado"],
+    ["deploy","Apertura ft"],["_depm","Apertura m"],["type","Tipo"],["weight","Peso kg"],["wind","Viento"],["distFt","Dist. objetivo ft"],["_distm","Dist. objetivo m"],["ffObj","CL objetivos"],["ffRes","CL resultados"],["ffScore","CL eval."],["cpObj","Velamen objetivos"],["cpRes","Velamen resultados"],["cpScore","Velamen eval."],["ldObj","Aterrizaje objetivos"],["ldRes","Aterrizaje resultados"],["ldScore","Aterrizaje eval."],["notes","Observaciones"]];
+  const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
+  const val = (j,k) => k==="_distm" ? (j.distFt!=null&&j.distFt!==""?Math.round(j.distFt*0.3048):"") : k==="_exitm" ? (j.exit?Math.round(j.exit*0.3048):"") : k==="_depm" ? (j.deploy?Math.round(j.deploy*0.3048):"") : k==="_tot" ? fmtHMS(totalFF(j)) : k==="_sig" ? (j.sig?"sí":"no") : k==="date" ? fmtDate(j.date) : j[k];
+  const rows = [...JUMPS].sort((a,b)=>(+a.num||0)-(+b.num||0)).map(j=>cols.map(([k])=>q(val(j,k))).join(";"));
+  download("bitacora.csv", "﻿" + [cols.map(c=>q(c[1])).join(";"), ...rows].join("\r\n"), "text/csv");
+};
+/* Impresión en el formato de la libreta ANAC: 4 saltos por hoja, mismas filas y orden */
+$("jPrint").onclick = ()=>{
+  const a = +$("pFrom").value || 0, b = +$("pTo").value || Infinity, obs = $("pObs").value==="1";
+  const list = [...JUMPS].filter(j=>(+j.num||0)>=a && (+j.num||0)<=b).sort((x,y)=>(+x.num||0)-(+y.num||0));
+  if (!list.length){ alert("No hay saltos en ese rango."); return; }
+  const rowsDef = [["Salto N°", j=>esc(j.num)], ["Fecha", j=>fmtDate(j.date)], ["Lugar", j=>esc(j.dz)], ["Avión", j=>esc(j.plane)+(j.reg?`<br><small>${esc(j.reg)}</small>`:"")],
+    ["Equipamiento", j=>esc(j.equip)], ["Altura", j=>j.exit? `${fmt(+j.exit)} ft<br><small>(${mOf(j.exit)})</small>` : ""], ["Tiempo", j=>(j.ff!==""&&j.ff!=null)? `${esc(j.ff)}"` : ""], ["Total Caída Libre", j=>fmtHMS(totalFF(j))],
+    ["Firma", j=>`${j.sig?`<img src="${j.sig}" style="max-width:100%;max-height:46px;display:block;margin:0 auto">`:""}<div class="ins">${esc(j.instr)}${j.instrLic?`<br>ANAC: ${esc(j.instrLic)}`:""}</div>`]];
+  let pages = "";
+  for (let p=0;p<list.length;p+=4){
+    const grp = list.slice(p,p+4); while (grp.length<4) grp.push(null);
+    pages += `<section><h2>Nombre y Apellido: <span>${esc(LOGCFG.owner)}</span>${LOGCFG.lic?` <small>· ${esc(LOGCFG.lic)}</small>`:""}</h2><table>` +
+      rowsDef.map(([lab,fn])=>`<tr><th>${lab}</th>${grp.map(j=>`<td>${j?fn(j):""}</td>`).join("")}</tr>`).join("") + `</table>`;
+    if (obs) pages += `<div class="obs">` + grp.filter(Boolean).map(j=>{
+      const st = (t,o,r,s)=> (o||r||s) ? `<p><b>${t}.</b> ${o?`Objetivos: ${esc(o)}. `:""}${r?`Resultados: ${esc(r)}. `:""}${s?`Autoevaluación: ${s}/5.`:""}</p>` : "";
+      const body = st("Caída libre", j.ffObj, j.ffRes, j.ffScore) + st("Velamen", j.cpObj, j.cpRes, j.cpScore) + st("Aterrizaje", j.ldObj, j.ldRes, j.ldScore) + (j.notes?`<p><b>Observaciones.</b> ${esc(j.notes)}</p>`:"");
+      const sv = (j.plan || j.track || j.manual) ? jumpSVG(j, 170) : "";
+      return (body || sv) ? `<div style="display:flex;gap:12px;align-items:flex-start;page-break-inside:avoid"><div style="flex:1"><h3>Salto Nº ${esc(j.num)}${j.type?` · ${esc(j.type)}`:""}</h3>${body}</div>${sv}</div>` : ""; }).join("") + `</div>`;
+    pages += `</section>`;
+  }
+  let w = window.open("", "_blank"); if (!w){ const f = document.createElement("iframe"); f.style.cssText = "position:fixed;width:0;height:0;border:0"; document.body.appendChild(f); w = f.contentWindow; setTimeout(()=>f.remove(), 60000); }
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Libreta de saltos</title><style>
+    body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:0} section{padding:14mm 12mm;page-break-after:always}
+    h2{font-size:14px;margin:0 0 8px} h2 span{font-family:"Brush Script MT","Segoe Script",cursive;font-size:20px;font-weight:400} h2 small{font-weight:400;color:#555}
+    table{width:100%;border-collapse:collapse;table-layout:fixed} th,td{border:1px solid #666;height:15mm;text-align:center;vertical-align:middle;font-size:12px;padding:2px 3px}
+    th{width:22%;font-weight:400;color:#444} td{font-size:13px} .ins{font-size:10px;color:#333;line-height:1.2}
+    .obs{margin-top:8px;font-size:11px} .obs h3{font-size:12px;margin:8px 0 2px} .obs p{margin:2px 0}
+    @page{size:A4;margin:0}</style></head><body>${pages}</body></html>`);
+  w.document.close(); setTimeout(()=>{ w.focus(); w.print(); }, 500);
+};
+/* ===================== Plan guardado y recorrido real ===================== */
+function makePlanSnapshot(){
+  const r = last, p = r.p;
+  const ll = en => { const q = toLL(en); return [+q.lat.toFixed(7), +q.lng.toFixed(7)]; };
+  return { v:1, savedAt:new Date().toISOString(), target:[target.lat, target.lng], alts:legAlts(), turnLoss:+$("turnLoss").value||0, side:$("turnSide").value,
+    tracks:r.tracks, canopy:{ name:current.name, va:+(p.va*3.6).toFixed(1), vz:+p.vz.toFixed(2) }, wind:JSON.parse(JSON.stringify(wind)),
+    pts:{ ini:ll(r.P.ini), bas:ll(r.P.bas), fin:ll(r.P.fin) },
+    legs:Object.fromEntries(LEGS.map(l=>[l.key, { dist:r.res[l.key].dist, heading:r.res[l.key].heading, gs:r.res[l.key].gs, t:r.res[l.key].t }])),
+    hold: ($("hOn").value==="1" && holdC) ? { c:[holdC.lat, holdC.lng], R:r.R||0, leaveFt:r.hold?.leaveFt ?? null } : null,
+    obstacles:JSON.parse(JSON.stringify(OBS)), wakeCfg:wakeCfg() };
+}
+function fillPlanJumpSel(){
+  const sel = $("planJumpSel"), prev = sel.value;
+  sel.innerHTML = [`<option value="__new">Nuevo salto (Nº ${nextNum()})</option>`].concat([...JUMPS].sort((a,b)=>(+b.num||0)-(+a.num||0)).slice(0,40)
+    .map(j=>`<option value="${esc(j.id)}">Nº ${esc(j.num)} · ${fmtDate(j.date)} ${esc(j.dz||"")}${j.plan?" (ya tiene plan)":""}</option>`)).join("");
+  if ([...sel.options].some(o=>o.value===prev)) sel.value = prev;
+}
+$("planSave").onclick = ()=>{
+  const v = $("planJumpSel").value; let j;
+  if (v==="__new"){ j = newJump(); } else j = JUMPS.find(x=>x.id===v);
+  if (!j) return;
+  if (j.plan && !confirm(`El salto Nº ${j.num} ya tiene un plan guardado. ¿Reemplazarlo?`)) return;
+  j.plan = makePlanSnapshot(); if (!JUMPS.includes(j)) JUMPS.push(j); saveJumps(); renderLog(); $("planJumpSel").value = j.id;
+  $("planSaveMsg").innerHTML = `<span style="color:#1d5e39">Plan guardado en el salto Nº ${esc(j.num)} (${new Date().toLocaleString("es-AR")}).</span>`;
+};
+
+const jumpLayer = L.layerGroup();
+let viewing = null;
+function exitJumpView(){ if (!viewing) return; viewing = null; map.removeLayer(jumpLayer); jumpLayer.clearLayers();
+  if (!map.hasLayer(layer)) layer.addTo(map); if (!map.hasLayer(gpsLayer)) gpsLayer.addTo(map); if (!map.hasLayer(tMarker)) tMarker.addTo(map);
+  if (pickMode) setPick(null); compute(); }
+/* Recorrido real del salto: GPS (cruces de las alturas del plan) y/o carga manual */
+function realFromJump(j){
+  const alts = j.plan ? j.plan.alts : legAlts(), R = { gps:null, manual:null };
+  if (j.track){ const tr = unpackTrack(j.track), A = analyzeTrack(tr, alts, j.plan ? L.latLng(j.plan.target[0], j.plan.target[1]) : null);
+    const pt = q => q ? [q.lat, q.lon] : null, land = tr.pts[A.land];
+    R.gps = { tr, A, pts:{ ini:pt(A.cross.ini), bas:pt(A.cross.bas), fin:pt(A.cross.fin), land:[land.lat, land.lon] } }; }
+  if (j.manual && ((j.manual.pts && Object.keys(j.manual.pts).length) || (j.manual.path && j.manual.path.length>1)))
+    R.manual = { pts:j.manual.pts||{}, path:j.manual.path||null };
+  return R;
+}
+function showJumpOnMap(j){
+  viewing = j; map.removeLayer(layer); map.removeLayer(gpsLayer); Object.values(dragMk).forEach(m=>map.removeLayer(m)); if (map.hasLayer(hMarker)) map.removeLayer(hMarker); map.removeLayer(tMarker);
+  jumpLayer.clearLayers(); jumpLayer.addTo(map);
+  const plan = j.plan, B = [], alts = plan ? plan.alts : legAlts();
+  if (plan){
+    const T = L.latLng(plan.target[0], plan.target[1]);
+    if (plan.obstacles?.length) drawObstacles(jumpLayer, plan.obstacles, plan.wind.surface, plan.wakeCfg||wakeCfg(), T);
+    if (plan.hold){ L.circle(plan.hold.c, { radius:plan.hold.R||0, color:"#7a4fd1", weight:2, fillOpacity:.12, dashArray:"6 4" }).addTo(jumpLayer); B.push(plan.hold.c); }
+    [["ini",plan.pts.ini,plan.pts.bas],["bas",plan.pts.bas,plan.pts.fin],["fin",plan.pts.fin,[T.lat,T.lng]]].forEach(([k,a,b])=>{
+      const col = LEGS.find(l=>l.key===k).hex; L.polyline([a,b],{color:"#fff",weight:7,opacity:.9}).addTo(jumpLayer); L.polyline([a,b],{color:col,weight:4}).addTo(jumpLayer);
+      arrowHead(L.latLng(a[0],a[1]), L.latLng(b[0],b[1]), col).addTo(jumpLayer); });
+    ["ini","bas","fin"].forEach(k=>{ L.circleMarker(plan.pts[k],{radius:6,color:"#fff",weight:2,fillColor:LEGS.find(l=>l.key===k).hex,fillOpacity:1}).addTo(jumpLayer);
+      label(L.latLng(plan.pts[k][0], plan.pts[k][1]), `Plan ${fmm(plan.alts[k][0])}`).addTo(jumpLayer); B.push(plan.pts[k]); });
+    L.marker(T, { icon:tIcon, interactive:false }).addTo(jumpLayer); B.push([T.lat,T.lng]);
+  }
+  const R = realFromJump(j);
+  const drawReal = (pts, tag) => {
+    const seq = ["ini","bas","fin","land"].map(k=>pts[k]).filter(Boolean);
+    if (seq.length>1) L.polyline(seq, { color:"#ffd400", weight:3, dashArray: tag==="manual" ? "7 5" : null }).addTo(jumpLayer);
+    ["ini","bas","fin","land"].forEach(k=>{ if (!pts[k]) return; L.circleMarker(pts[k],{radius:5,color:"#1d1d1f",weight:2,fillColor:"#ffd400",fillOpacity:1}).addTo(jumpLayer);
+      label(L.latLng(pts[k][0], pts[k][1]), `${tag==="gps"?"GPS":"Real"} ${k==="land"?"aterrizaje":fmm(alts[k][0])}`, "gps").addTo(jumpLayer); B.push(pts[k]); }); };
+  if (R.gps){ const { tr, A } = R.gps;
+    L.polyline(tr.pts.slice(A.deploy, A.land+1).map(q=>[q.lat,q.lon]), { color:"#19c3d6", weight:2.5, opacity:.9 }).addTo(jumpLayer);
+    const k0 = A.cross.ini ? A.cross.ini.i : A.land;
+    L.polyline(tr.pts.slice(Math.max(k0-1,A.deploy), A.land+1).map(q=>[q.lat,q.lon]), { color:"#ffd400", weight:3.5 }).addTo(jumpLayer);
+    ["ini","bas","fin","land"].forEach(k=>{ const p = R.gps.pts[k]; if (!p) return; L.circleMarker(p,{radius:5,color:"#1d1d1f",weight:2,fillColor:"#ffd400",fillOpacity:1}).addTo(jumpLayer);
+      label(L.latLng(p[0],p[1]), `GPS ${k==="land"?"aterrizaje":fmm(alts[k][0])}`, "gps").addTo(jumpLayer); B.push(p); }); }
+  if (R.manual){ if (R.manual.path?.length>1){ L.polyline(R.manual.path, { color:"#ffd400", weight:2.5, opacity:.95 }).addTo(jumpLayer); R.manual.path.forEach(p=>B.push(p)); }
+    drawReal(R.manual.pts, "manual"); }
+  if (B.length) fitMap(L.latLngBounds(B).pad(0.25)); if (isSheet()) setSheet("peek");
+}
+
+function compareJump(j){
+  const plan = j.plan; if (!plan) return null;
+  const T = L.latLng(plan.target[0], plan.target[1]), en = p => toENfrom(T, L.latLng(p[0],p[1]));
+  const R = realFromJump(j), src = R.gps || (R.manual && Object.keys(R.manual.pts).length ? R.manual : null);
+  if (!src) return { plan, rows:null };
+  const pts = src.pts, rows = [];
+  for (const k of ["ini","bas","fin"]){ if (!pts[k]){ rows.push({k, miss:true}); continue; } const a = en(plan.pts[k]), b = en(pts[k]), d = [b[0]-a[0], b[1]-a[1]]; rows.push({ k, dist:Math.hypot(d[0],d[1]), brg:hdgOf(d) }); }
+  const land = pts.land ? en(pts.land) : null;
+  const seg = (a,b)=>{ if (!a || !b) return NaN; const A1 = en(a), B1 = en(b); return Math.hypot(B1[0]-A1[0], B1[1]-A1[1]); };
+  return { plan, src: R.gps ? "GPS" : "carga manual", rows, land: land ? { dist:Math.hypot(land[0],land[1]), brg:hdgOf(land) } : null,
+    legReal:{ ini:seg(pts.ini,pts.bas), bas:seg(pts.bas,pts.fin), fin:seg(pts.fin,pts.land) } };
+}
+const PT_NAMES = { ini:"Inicio inicial", bas:"Inicio básica", fin:"Inicio final" };
+function renderJumpCompare(j){
+  const plan = j.plan;
+  $("jPlanInfo").innerHTML = plan ? `Plan guardado el ${new Date(plan.savedAt).toLocaleString("es-AR")} · ${esc(plan.canopy.name)} (Va ${fmt(plan.canopy.va,1)} km/h, Vz ${fmt(plan.canopy.vz,2)} m/s) · viento en final ${fmt(plan.wind.fin.dir)}° / ${fmt(plan.wind.fin.spd*3.6,1)} km/h · final con rumbo ${fmt(plan.tracks.fin)}°.`
+    : "Este salto no tiene un plan guardado. Usá “Guardar el plan actual del planificador” o el recuadro del Planificador.";
+  const c = compareJump(j);
+  if (!c || !c.rows) $("jCmp").innerHTML = plan ? `<tr><td class="note">Falta el recorrido real: adjuntá la trayectoria GPS o cargalo manualmente.</td></tr>` : "";
+  else $("jCmp").innerHTML = `<tr><th>Punto (fuente: ${c.src})</th><th>Desvío respecto del plan</th><th>Dirección</th></tr>` +
+      c.rows.map(r=>`<tr><td>${PT_NAMES[r.k]} (${fmm(plan.alts[r.k][0])})</td>${r.miss?`<td colspan="2">sin dato</td>`:`<td>${fmm(r.dist/FT)}</td><td>hacia ${fmt(r.brg)}°</td>`}</tr>`).join("") +
+      (c.land ? `<tr><td><b>Aterrizaje respecto del objetivo</b></td><td><b>${fmm(c.land.dist/FT)}</b></td><td>hacia ${fmt(c.land.brg)}°</td></tr>` : "") +
+      `<tr><th style="padding-top:8px">Pierna</th><th>Planificada</th><th>Volada</th></tr>` +
+      LEGS.map(l=>`<tr><td><span class="dot" style="background:${l.hex}"></span>${l.name}</td><td>${fmm(plan.legs[l.key].dist/FT)}</td><td>${fmm(c.legReal[l.key]/FT)}</td></tr>`).join("");
+  $("jSvg").innerHTML = (plan || j.track || j.manual) ? jumpSVG(j, 260) : "";
+}
+/* Esquema vectorial (norte arriba) del plan y del recorrido real: se usa en la ficha y en la impresión */
+function jumpSVG(j, S=220){
+  const plan = j.plan, T = plan ? L.latLng(plan.target[0], plan.target[1]) : (j.tlat!=null ? L.latLng(j.tlat, j.tlon) : target);
+  const en = p => toENfrom(T, L.latLng(p[0],p[1])), R = realFromJump(j), all = [[0,0]];
+  let planPts = null, holdS = null; const wakes = [], realLines = [];
+  if (plan){ planPts = [en(plan.pts.ini), en(plan.pts.bas), en(plan.pts.fin), [0,0]]; all.push(...planPts);
+    if (plan.hold){ holdS = { c:en(plan.hold.c), R:plan.hold.R||0 }; all.push([holdS.c[0]-holdS.R, holdS.c[1]-holdS.R], [holdS.c[0]+holdS.R, holdS.c[1]+holdS.R]); }
+    for (const ob of plan.obstacles||[]){ const wm = wakeModel(ob, plan.wind.surface, plan.wakeCfg||wakeCfg(), T); if (wm) wakes.push(wm); } }
+  if (R.gps){ const { tr, A } = R.gps, k0 = A.cross.ini ? Math.max(A.cross.ini.i-15, A.deploy) : A.deploy; realLines.push({ pts:tr.pts.slice(k0, A.land+1).map(q=>en([q.lat,q.lon])), dash:"" }); }
+  if (R.manual){ if (R.manual.path?.length>1) realLines.push({ pts:R.manual.path.map(en), dash:"" });
+    const mp = ["ini","bas","fin","land"].map(k=>R.manual.pts[k]).filter(Boolean).map(en); if (mp.length>1) realLines.push({ pts:mp, dash:"5 4" }); }
+  realLines.forEach(l=>all.push(...l.pts));
+  const xs = all.map(p=>p[0]), ys = all.map(p=>p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(x1-x0, y1-y0, 100)*1.2, cx = (x0+x1)/2, cy = (y0+y1)/2, k = S/span;
+  const X = p => (S/2 + (p[0]-cx)*k).toFixed(1), Y = p => (S/2 - (p[1]-cy)*k).toFixed(1);
+  const path = pts => pts.map((p,i)=>`${i?"L":"M"}${X(p)},${Y(p)}`).join(" ");
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" style="background:#f6f5f2;border:1px solid #ddd;border-radius:6px">`;
+  wakes.forEach(w=>{ s += `<path d="${path(w.wake)} Z" fill="#ff8c00" fill-opacity=".18"/><path d="${path(w.rotor)} Z" fill="#e03a00" fill-opacity=".3"/>`; });
+  if (holdS) s += `<circle cx="${X(holdS.c)}" cy="${Y(holdS.c)}" r="${(holdS.R*k).toFixed(1)}" fill="#7a4fd1" fill-opacity=".12" stroke="#7a4fd1" stroke-dasharray="4 3"/>`;
+  if (planPts) [["#2f6fdf",0,1],["#e0912f",1,2],["#d6453d",2,3]].forEach(([c,a,b])=>{ s += `<line x1="${X(planPts[a])}" y1="${Y(planPts[a])}" x2="${X(planPts[b])}" y2="${Y(planPts[b])}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`; });
+  realLines.forEach(l=>{ s += `<path d="${path(l.pts)}" fill="none" stroke="#c9a000" stroke-width="2"${l.dash?` stroke-dasharray="${l.dash}"`:""}/>`; });
+  s += `<circle cx="${X([0,0])}" cy="${Y([0,0])}" r="5" fill="none" stroke="#d6453d" stroke-width="2"/><circle cx="${X([0,0])}" cy="${Y([0,0])}" r="1.8" fill="#d6453d"/>`;
+  if (plan){ const u = unitFromHdg(plan.wind.fin.dir+180), ax = S-24, ay = 24;
+    s += `<line x1="${ax-u[0]*12}" y1="${ay+u[1]*12}" x2="${ax+u[0]*12}" y2="${ay-u[1]*12}" stroke="#1d1d1f" stroke-width="2"/><circle cx="${ax+u[0]*12}" cy="${ay-u[1]*12}" r="2.5" fill="#1d1d1f"/><text x="${ax}" y="${ay+24}" font-size="9" text-anchor="middle" fill="#444">viento</text>`; }
+  s += `<text x="8" y="14" font-size="10" fill="#666">N ↑</text>`;
+  const bar = [25,50,100,200,500,1000].find(v=>v*k > S*0.2) || 1000;
+  s += `<line x1="8" y1="${S-10}" x2="${(8+bar*k).toFixed(1)}" y2="${S-10}" stroke="#444" stroke-width="2"/><text x="8" y="${S-14}" font-size="9" fill="#444">${fmt(bar/FT)} ft (${bar} m)</text>`;
+  s += `<text x="${S-8}" y="${S-8}" font-size="8" text-anchor="end" fill="#888">plan: color · real: amarillo</text></svg>`;
+  return s;
+}
+/* Carga manual del recorrido: 4 clics (1.000, 500, 300 ft y aterrizaje) y trazo a mano alzada */
+const MAN_SEQ = ["ini","bas","fin","land"];
+let manIdx = 0;
+function manLabel(i){ const a = editing?.plan?.alts || legAlts(), k = MAN_SEQ[i]; return k==="land" ? "punto de aterrizaje" : `${PT_NAMES[k].toLowerCase()} (${fmm(a[k][0])})`; }
+function persistEditing(){ if (JUMPS.includes(editing)){ saveJumps(); renderLog(); } }
+$("jManual").onclick = ()=>{ if (!editing) return; editing.manual = { ...(editing.manual||{}), pts:{} }; manIdx = 0; showJumpOnMap(editing); setPick("man", `Clic 1/4: ${manLabel(0)}`); };
+function manualClick(ll){
+  const k = MAN_SEQ[manIdx]; editing.manual.pts[k] = [+ll.lat.toFixed(7), +ll.lng.toFixed(7)]; manIdx++;
+  if (manIdx >= MAN_SEQ.length){ setPick(null);
+    if (editing.plan && !editing.track){ const T = L.latLng(editing.plan.target[0], editing.plan.target[1]), d = toENfrom(T, L.latLng(editing.manual.pts.land[0], editing.manual.pts.land[1]));
+      editing.distFt = Math.round(Math.hypot(d[0],d[1])/FT); $("jDist").value = editing.distFt; updateMetricLabels(); }
+    persistEditing(); renderJumpCompare(editing);
+  } else setPick("man", `Clic ${manIdx+1}/4: ${manLabel(manIdx)}`);
+  showJumpOnMap(editing);
+}
+$("jDraw").onclick = ()=>{
+  if (!editing) return; showJumpOnMap(editing);
+  const el = map.getContainer(); let path = null;
+  map.dragging.disable(); setPick("draw", "Mantené apretado y dibujá el recorrido; al soltar se guarda");
+  const ll = e => map.mouseEventToLatLng(e);
+  const down = e => { path = [ll(e)]; e.preventDefault(); };
+  const move = e => { if (!path) return; const q = ll(e), lp = path[path.length-1];
+    if (map.latLngToContainerPoint(q).distanceTo(map.latLngToContainerPoint(lp)) > 3){ path.push(q); obsLayer.clearLayers(); L.polyline(path, { color:"#ffd400", weight:3 }).addTo(obsLayer); } };
+  const up = () => { if (!path) return; el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
+    map.dragging.enable(); setPick(null); obsLayer.clearLayers();
+    if (path.length > 1){ editing.manual = { pts:{}, ...(editing.manual||{}), path: path.map(p=>[+p.lat.toFixed(7), +p.lng.toFixed(7)]) }; persistEditing(); renderJumpCompare(editing); }
+    showJumpOnMap(editing); };
+  el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+};
+$("jClearManual").onclick = ()=>{ if (!editing?.manual || !confirm("¿Borrar el recorrido manual de este salto?")) return; delete editing.manual; persistEditing(); renderJumpCompare(editing); if (viewing===editing) showJumpOnMap(editing); };
+$("jSavePlan").onclick = ()=>{ if (!editing) return; if (editing.plan && !confirm("Este salto ya tiene un plan. ¿Reemplazarlo por el plan actual del Planificador?")) return;
+  editing.plan = makePlanSnapshot(); persistEditing(); renderJumpCompare(editing); if (viewing===editing) showJumpOnMap(editing); };
+$("jViewMap").onclick = ()=>{ if (editing) showJumpOnMap(editing); };
+
+["pFrom","pTo"].forEach(id=>$(id).addEventListener("input", ()=>$(id).dataset.user = $(id).value ? "1" : ""));
+loadLogCfg();
+
+/* ===================== Meteo ===================== */
+function mbLoc(){ const la = target.lat, lo = target.lng; return `${Math.abs(la).toFixed(3)}${la<0?"S":"N"}${Math.abs(lo).toFixed(3)}${lo<0?"W":"E"}`; }
+function renderMetLinks(){
+  const la = target.lat.toFixed(3), lo = target.lng.toFixed(3), mb = mbLoc();
+  $("metLoc").textContent = `${la}, ${lo}`;
+  const L1 = [
+    ["Windy · viento en superficie", `https://www.windy.com/?wind,${la},${lo},11`, "Mapa animado de viento a 33 ft (10 m), ráfagas y pronóstico horario."],
+    ["Windy · viento a 925 hPa (≈ 2.500 ft (760 m) s.n.m.)", `https://www.windy.com/?wind,925h,${la},${lo},10`, "Si no abre en ese nivel, elegilo en el selector de altura de Windy."],
+    ["Windy · viento a 850 hPa (≈ 4.800 ft (1.460 m) s.n.m.)", `https://www.windy.com/?wind,850h,${la},${lo},10`, "Útil para la deriva bajo velamen tras la apertura."],
+    ["meteoblue · pronóstico de 7 días", `https://www.meteoblue.com/en/weather/week/${mb}`, "Viento, ráfagas, precipitación y nubosidad."],
+    ["meteoblue · meteograma AIR (perfil vertical)", `https://www.meteoblue.com/en/weather/forecast/meteogramair/${mb}`, "Viento y temperatura por niveles de altura."],
+    ["meteoblue · multimodelo", `https://www.meteoblue.com/en/weather/forecast/multimodel/${mb}`, "Comparación de modelos: medida de la incertidumbre del pronóstico."],
+    ["Mark's Winds Aloft", `https://markschulze.net/winds/`, "Vientos en altura orientados a paracaidismo (ingresá la ubicación en la página)."]
+  ];
+  $("metLinks").innerHTML = L1.map(([t,u,d])=>`<a href="${u}" target="_blank" rel="noopener">${t}<span>${d}</span></a>`).join("");
+}
+$("metFetch").onclick = async ()=>{
+  $("metOut").innerHTML = `<p class="note">Consultando…</p>`;
+  const v = ["wind_speed_10m","wind_direction_10m","wind_gusts_10m","wind_speed_180m","wind_direction_180m","wind_speed_925hPa","wind_direction_925hPa","wind_speed_850hPa","wind_direction_850hPa","cloud_cover","temperature_2m","precipitation_probability"];
+  try {
+    const j = await fetchOM(v.join(","), "&wind_speed_unit=kmh"), h = j.hourly, i0 = nowIndex(h.time);
+    const w = (s,d,i)=> h[s]?.[i]==null ? "—" : `${fmt(h[d][i])}° ${fmt(h[s][i])}`;
+    let rows = "";
+    for (let i=i0;i<Math.min(i0+10,h.time.length);i++) rows += `<tr><td>${h.time[i].slice(11,16)}</td><td>${w("wind_speed_10m","wind_direction_10m",i)}</td><td>${fmt(h.wind_gusts_10m?.[i])}</td><td>${w("wind_speed_180m","wind_direction_180m",i)}</td><td>${w("wind_speed_925hPa","wind_direction_925hPa",i)}</td><td>${w("wind_speed_850hPa","wind_direction_850hPa",i)}</td><td>${fmt(h.cloud_cover?.[i])}%</td><td>${fmt(h.precipitation_probability?.[i])}%</td><td>${fmt(h.temperature_2m?.[i],0)}°</td></tr>`;
+    $("metOut").innerHTML = `<p class="note">Elevación del modelo: ${fmm(j.elevation/FT)} s.n.m. Viento: dirección de origen (°) y velocidad (km/h).</p><table><tr><th>Hora</th><th>33 ft (10 m)</th><th>Ráf.</th><th>590 ft (180 m)</th><th>925 hPa</th><th>850 hPa</th><th>Nubes</th><th>Lluvia</th><th>T</th></tr>${rows}</table>`;
+  } catch(e){ $("metOut").innerHTML = `<div class="err">No se pudo consultar Open-Meteo (¿sin conexión?).</div>`; }
+};
+
+/* ===================== Inicio ===================== */
+setupDualUnits(); loadSettings(); renderObsList(); fillCanopySelect(); loadCanopyForm(); syncTargetInputs(); renderWindRows(); compute();
+if (!holdC && $("hMode").value!=="manual") $("hMode").value = "auto";
+/* ===================== Interfaz adaptable, app instalable y sin conexión ===================== */
+const isSheet = () => matchMedia("(max-width: 899px)").matches;
+const SHEET = { peek: () => Math.round(innerHeight*0.26), half: () => Math.round(innerHeight*0.52), full: () => innerHeight - 60 - 70 };
+let sheetState = "half";
+function setSheet(st){ if (!isSheet()) return; sheetState = st; document.documentElement.style.setProperty("--sheet-h", SHEET[st]() + "px");
+  $("sheetBtn").textContent = st==="full" ? "▾" : "▴"; }
+function sheetPx(){ return isSheet() ? $("side").getBoundingClientRect().height : 0; }
+/* Encuadre del mapa dejando libre la parte tapada por el panel */
+function fitMap(bounds){ const pb = sheetPx(); map.fitBounds(bounds, pb ? { paddingTopLeft:[20,20], paddingBottomRight:[20, pb+20] } : {}); }
+(function initSheet(){
+  const h = $("sheetHandle"), side = $("side"); let y0 = null, h0 = 0;
+  h.addEventListener("pointerdown", e=>{ if (e.target.tagName==="BUTTON") return; y0 = e.clientY; h0 = side.getBoundingClientRect().height; side.classList.add("dragging"); h.setPointerCapture(e.pointerId); });
+  h.addEventListener("pointermove", e=>{ if (y0===null) return; const nh = Math.max(80, Math.min(innerHeight-100, h0 + (y0 - e.clientY))); document.documentElement.style.setProperty("--sheet-h", nh+"px"); });
+  h.addEventListener("pointerup", ()=>{ if (y0===null) return; y0 = null; side.classList.remove("dragging"); const cur = side.getBoundingClientRect().height;
+    const best = Object.keys(SHEET).reduce((a,k)=> Math.abs(SHEET[k]()-cur) < Math.abs(SHEET[a]()-cur) ? k : a, "half"); setSheet(best); });
+  $("sheetBtn").onclick = ()=>setSheet(sheetState==="full" ? "peek" : sheetState==="peek" ? "half" : "full");
+  addEventListener("resize", ()=>{ if (isSheet()) setSheet(sheetState); else document.documentElement.style.removeProperty("--sheet-h"); map.invalidateSize(); });
+  if (isSheet()) setSheet("half");
+  setTimeout(()=>map.invalidateSize(), 300);
+})();
+/* Al elegir algo en el mapa, el panel se baja para dejar ver el mapa */
+const _setPick = setPick;
+setPick = function(m, txt){ _setPick(m, txt); if (m && isSheet()) setSheet("peek"); };
+const _showTab = showTab;
+showTab = function(t){ _showTab(t); const b = document.querySelector(`nav.tabs button[data-tab="${t}"]`); $("sheetTitle").textContent = b ? b.dataset.label : "";
+  if (isSheet() && sheetState==="peek") setSheet("half"); $("side").scrollTop = 0; };
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+/* Descargas: en el celular se usa el menú Compartir (guardar en Archivos, WhatsApp, mail…) */
+const _download = download;
+download = async function(name, text, type){
+  try { const f = new File([text], name, { type });
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files:[f] })) { await navigator.share({ files:[f], title:name }); return; } }
+  catch(e){ if (e && e.name === "AbortError") return; }
+  _download(name, text, type);
+};
+/* Pedir almacenamiento persistente: reduce el riesgo de que el sistema borre la bitácora */
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+/* Service worker: funcionamiento sin conexión y aviso de actualización */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("./sw.js").then(reg=>{
+    const offer = w => { $("updBanner").style.display = "flex"; $("updReload").onclick = ()=>{ w.postMessage("skipWaiting"); }; };
+    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+    reg.addEventListener("updatefound", ()=>{ const w = reg.installing; w && w.addEventListener("statechange", ()=>{ if (w.state==="installed" && navigator.serviceWorker.controller) offer(w); }); });
+  }).catch(()=>{});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if (reloaded) return; reloaded = true; location.reload(); });
+}
+
+fitMap(L.latLngBounds([toLL(last.P.ini), toLL(last.P.bas), toLL(last.P.fin), target].concat(holdC?[holdC]:[])).pad(0.25));
+renderLog();
+</script>
+</body>
+</html>
