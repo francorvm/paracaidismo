@@ -1,6 +1,6 @@
 /* Service worker de Paracaidismo: la app funciona sin conexión y guarda las imágenes satelitales ya vistas.
    Al publicar una versión nueva se cambia VERSION y la app ofrece "Actualizar". */
-const VERSION = "2026-11-28-1";
+const VERSION = "2026-11-28-2";
 const APP = "paraca-app-" + VERSION, TILES = "paraca-tiles", MAX_TILES = 3000;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./vendor/leaflet/leaflet.js", "./vendor/leaflet/leaflet.css",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-180.png", "./icons/icon-maskable-512.png"];

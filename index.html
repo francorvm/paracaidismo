@@ -105,7 +105,13 @@
   #msResults .it .sub { font-size:11px; color:var(--muted); }
   #msResults .it .x { margin-left:auto; color:#a1271d; border:0; background:none; font-size:15px; padding:2px 6px; min-height:0; }
   #msResults .msg { padding:10px 12px; font-size:12px; color:var(--muted); }
-  @media (max-width: 899px) { #mapSearch { top:calc(10px + env(safe-area-inset-top)); left:56px; right:10px; } .ms-bar input { font-size:16px; } }
+  #msOpen { display:none; width:46px; height:46px; border-radius:50%; border:0; background:#fff; color:#1d1d1f; box-shadow:0 2px 10px rgba(0,0,0,.4); padding:0; align-items:center; justify-content:center; margin-left:auto; }
+  #msClose { display:none; }
+  #mapSearch.collapsible #msClose { display:block; }
+  #mapSearch.collapsed { left:auto; width:auto; }
+  #mapSearch.collapsed #msOpen { display:flex; }
+  #mapSearch.collapsed .ms-bar, #mapSearch.collapsed #msResults { display:none !important; }
+  @media (max-width: 899px) { #mapSearch { top:calc(10px + env(safe-area-inset-top)); left:56px; right:10px; } #mapSearch.collapsed { left:auto; } .ms-bar input { font-size:16px; } }
 
   #sheetHandle { display:none; }
   @media (min-width: 900px) and (max-width: 1099px) { #app { grid-template-columns: 420px 1fr; } }
@@ -540,10 +546,12 @@
 </aside>
 <div id="mapwrap"><div id="map"></div>
 <div id="mapSearch">
+  <button id="msOpen" title="Buscar zona de saltos" aria-label="Buscar zona de saltos"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg></button>
   <div class="ms-bar">
-    <input id="msInput" type="search" placeholder="Buscar zona de saltos, aeródromo, ciudad o coordenadas" autocomplete="off" enterkeyhint="search">
-    <button id="msGo" title="Buscar">⌕</button>
+    <input id="msInput" type="search" placeholder="Zona de saltos, aeródromo o ciudad" autocomplete="off" enterkeyhint="search">
+    <button id="msGo" title="Buscar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="vertical-align:middle"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg></button>
     <button id="msFav" title="Guardar esta zona en Mis zonas">☆</button>
+    <button id="msClose" title="Cerrar el buscador">✕</button>
   </div>
   <div id="msResults"></div>
 </div>
@@ -2020,7 +2028,7 @@ function goToPlace(lat, lon, label, hold){
   msLastLabel = label || ""; compute(); fitPattern();
 }
 function msPick(it){
-  if (!it) return; msShow(""); $("msInput").blur();
+  if (!it) return; msShow(""); $("msInput").blur(); if (msCompact()) $("mapSearch").classList.add("collapsed");
   $("msInput").value = it.zone ? it.name : (it.name || "");
   goToPlace(it.lat, it.lon, it.name, it.zone ? it.hold : null);
   $("hint").style.display = "block"; $("hint").textContent = it.zone ? `Zona "${it.name}" cargada.` : "Ajustá el objetivo arrastrándolo hasta el punto exacto de aterrizaje y guardá la zona con ☆.";
@@ -2044,7 +2052,7 @@ $("msInput").addEventListener("keydown", e=>{
   const its = [...$("msResults").querySelectorAll(".it")];
   if (e.key==="ArrowDown" || e.key==="ArrowUp"){ e.preventDefault(); if (!its.length) return; msSel = (msSel + (e.key==="ArrowDown"?1:-1) + its.length) % its.length; its.forEach((x,i)=>x.classList.toggle("sel", i===msSel)); }
   else if (e.key==="Enter"){ e.preventDefault(); clearTimeout(msTimer); if (msSel>=0 && its[msSel]) msPick(msItems[+its[msSel].dataset.i]); else runSearch(); }
-  else if (e.key==="Escape"){ msShow(""); $("msInput").blur(); }
+  else if (e.key==="Escape"){ msCollapse(); }
 });
 $("msGo").onclick = ()=>{ clearTimeout(msTimer); runSearch(); };
 $("msFav").onclick = ()=>{
@@ -2053,13 +2061,21 @@ $("msFav").onclick = ()=>{
   const save = ()=>{ const name = inp.value.trim(); if (!name) return;
     const z = { id:"z"+Date.now(), name, lat:+target.lat.toFixed(7), lon:+target.lng.toFixed(7), hold: ($("hMode").value==="manual" && holdC) ? [+holdC.lat.toFixed(7), +holdC.lng.toFixed(7)] : null };
     const k = ZONES.findIndex(x=>x.name.toLowerCase()===name.toLowerCase()); if (k>=0) ZONES[k] = { ...z, id:ZONES[k].id }; else ZONES.push(z);
-    saveZones(); msShow(`<div class="msg">“${esc(name)}” guardada en Mis zonas.</div>`); setTimeout(()=>msShow(""), 1800); };
+    saveZones(); msShow(`<div class="msg">“${esc(name)}” guardada en Mis zonas.</div>`); setTimeout(msCollapse, 1600); };
   $("msSave").onclick = save; inp.addEventListener("keydown", e=>{ if (e.key==="Enter") save(); });
 };
-document.addEventListener("pointerdown", e=>{ if (!$("mapSearch").contains(e.target)) msShow(""); });
+/* En pantallas chicas el buscador queda plegado como una lupa en la esquina */
+const msCompact = () => isSheet();
+function msCollapse(){ msShow(""); if (msCompact()){ $("mapSearch").classList.add("collapsed"); $("msInput").blur(); } }
+function msExpand(){ $("mapSearch").classList.remove("collapsed"); setTimeout(()=>{ $("msInput").focus(); if (!$("msInput").value.trim()) msRenderZones(); }, 30); }
+function msLayout(){ const c = msCompact(); $("mapSearch").classList.toggle("collapsible", c); if (c){ if (document.activeElement !== $("msInput")) $("mapSearch").classList.add("collapsed"); } else $("mapSearch").classList.remove("collapsed"); }
+$("msOpen").onclick = msExpand;
+$("msClose").onclick = msCollapse;
+addEventListener("resize", msLayout); msLayout();
+document.addEventListener("pointerdown", e=>{ if (!$("mapSearch").contains(e.target)){ msShow(""); if (msCompact()) msCollapse(); } });
 ["pointerdown","dblclick","wheel","touchstart"].forEach(ev=>$("mapSearch").addEventListener(ev, e=>e.stopPropagation(), { passive:true }));
 /* El buscador del panel usa el mismo motor */
-$("searchBtn").onclick = ()=>{ $("msInput").value = $("search").value; if (isSheet()) setSheet("peek"); runSearch(); };
+$("searchBtn").onclick = ()=>{ $("msInput").value = $("search").value; if (isSheet()) setSheet("peek"); $("mapSearch").classList.remove("collapsed"); runSearch(); };
 $("search").addEventListener("keydown", e=>{ if (e.key==="Enter") $("searchBtn").click(); });
 
 
